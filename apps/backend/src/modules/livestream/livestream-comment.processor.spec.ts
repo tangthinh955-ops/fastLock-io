@@ -111,6 +111,7 @@ describe('LivestreamCommentProcessor', () => {
         livestreamId: 'stream-1',
         buyerId: 'buyer-1',
         buyerName: 'Nguyễn Văn A',
+        senderRole: 'BUYER',
         content: 'chốt sp01 0912***678 nhé shop',
         isOrder: true,
         sku: 'SP01',
@@ -354,9 +355,14 @@ describe('LivestreamCommentProcessor', () => {
         expect.objectContaining({
           id: expect.stringMatching(UUID_REGEX),
           buyerId: 'staff-1',
+          senderRole: role,
           content: 'SP01 0912***678',
           isOrder: false,
         }),
+      );
+      expect(roomEmit).not.toHaveBeenCalledWith(
+        'draft_order_ready',
+        expect.anything(),
       );
     }
   });

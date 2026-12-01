@@ -3,7 +3,6 @@ import {
   Alert,
   Box,
   Button,
-  Chip,
   CircularProgress,
   Grid,
   IconButton,
@@ -14,7 +13,6 @@ import {
   Typography,
 } from '@mui/material';
 import ClearRoundedIcon from '@mui/icons-material/ClearRounded';
-import LiveTvRoundedIcon from '@mui/icons-material/LiveTvRounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import StorefrontOutlinedIcon from '@mui/icons-material/StorefrontOutlined';
@@ -98,36 +96,14 @@ export const ShopLiveDirectory: React.FC<ShopLiveDirectoryProps> = ({
             </Box>
           </Stack>
 
-          <Stack
-            direction="row"
-            spacing={1.25}
-            useFlexGap
+          <Box
             sx={{
+              display: 'flex',
               alignItems: 'center',
-              justifyContent: { xs: 'space-between', md: 'flex-end' },
-              flexWrap: 'wrap',
+              justifyContent: 'flex-end',
               flexShrink: 0,
             }}
           >
-            <Chip
-              icon={
-                <LiveTvRoundedIcon
-                  sx={{
-                    fontSize: 16,
-                    color: liveShopsCount > 0 ? `${surfaceTokens.liveRed} !important` : 'inherit',
-                  }}
-                />
-              }
-              label={liveShopsCount > 0 ? `${liveShopsCount} Shop đang Live` : 'Chưa có phòng Live'}
-              sx={{
-                height: 36,
-                px: 0.5,
-                bgcolor: liveShopsCount > 0 ? surfaceTokens.liveRedSoft : surfaceTokens.mutedBg,
-                color: liveShopsCount > 0 ? surfaceTokens.liveRedText : 'text.secondary',
-                border: '1px solid',
-                borderColor: liveShopsCount > 0 ? '#FECACA' : surfaceTokens.borderSubtle,
-              }}
-            />
             <Button
               variant="outlined"
               color="inherit"
@@ -138,7 +114,7 @@ export const ShopLiveDirectory: React.FC<ShopLiveDirectoryProps> = ({
             >
               Làm mới
             </Button>
-          </Stack>
+          </Box>
         </Stack>
 
         <Stack

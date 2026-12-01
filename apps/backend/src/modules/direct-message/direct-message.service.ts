@@ -605,7 +605,7 @@ export class DirectMessageService {
       ? `sản phẩm ${productName}${productSku ? ` (SKU: ${productSku})` : ''}`
       : 'đơn hàng';
     const deadlineText = paymentInfo?.expiresAt
-      ? ` Vui lòng thanh toán trước ${paymentInfo.expiresAt.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} (quá hạn đơn sẽ tự hủy và hoàn lại kho).`
+      ? ` Vui lòng thanh toán trước ${paymentInfo.expiresAt.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' })} (quá hạn đơn sẽ tự hủy và hoàn lại kho).`
       : '';
     const checkoutLine = paymentInfo?.checkoutUrl
       ? `\nLink thanh toán payOS: ${paymentInfo.checkoutUrl}`

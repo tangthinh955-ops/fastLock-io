@@ -29,6 +29,7 @@ export const ShopLiveCard: React.FC<ShopLiveCardProps> = ({
   onOpenConsult,
 }) => {
   const streamDescription = shop.activeStream?.description?.trim() ?? '';
+  const subtitleText = `${shop.productCount} sản phẩm · ${shop.isLive ? 'Đang phát sóng' : 'Tư vấn AI 24/7'}`;
 
   return (
     <Paper
@@ -92,11 +93,9 @@ export const ShopLiveCard: React.FC<ShopLiveCardProps> = ({
                 variant="caption"
                 noWrap
                 sx={{ color: 'text.secondary', display: 'block' }}
-                title={shop.email}
+                title={subtitleText}
               >
-                {shop.email
-                  ? `${shop.email} · ${shop.productCount} sản phẩm`
-                  : `${shop.productCount} sản phẩm`}
+                {subtitleText}
               </Typography>
             </Box>
           </Stack>
@@ -135,7 +134,7 @@ export const ShopLiveCard: React.FC<ShopLiveCardProps> = ({
               p: 1.5,
               borderRadius: 2,
               bgcolor: surfaceTokens.liveRedSoft,
-              border: '1px solid #FECACA',
+              border: `1px solid ${surfaceTokens.liveRedBorder}`,
               display: 'flex',
               alignItems: 'flex-start',
               gap: 1,

@@ -1,6 +1,10 @@
 import React from 'react';
-import { Box, Typography, Paper, Stack, Alert, Chip } from '@mui/material';
-import { ShoppingCartOutlined, CheckCircleOutlined } from '@mui/icons-material';
+import { Box, Typography, Paper, Stack, Alert, Chip, Tooltip } from '@mui/material';
+import ShoppingCartOutlined from '@mui/icons-material/ShoppingCartOutlined';
+import CheckCircleOutlined from '@mui/icons-material/CheckCircleOutlined';
+import QrCode2Outlined from '@mui/icons-material/QrCode2Outlined';
+import { surfaceTokens } from '../../theme';
+import { formatTimeHHMM } from '../../utils/liveFormatters';
 
 export interface OrderNotification {
     orderId: string;
@@ -10,7 +14,7 @@ export interface OrderNotification {
     totalAmount: number;
     buyerName: string;
     phone: string;
-    createdAt: Date;
+    createdAt: Date | string;
 }
 
 interface RecentOrdersListProps {
@@ -19,13 +23,18 @@ interface RecentOrdersListProps {
 }
 
 export const RecentOrdersList: React.FC<RecentOrdersListProps> = ({ latestOrder, recentOrders }) => {
+    const totalRevenue = recentOrders.reduce(
+        (sum, ord) => sum + (typeof ord.totalAmount === 'number' ? ord.totalAmount : ord.price),
+        0,
+    );
+
     return (
         <Paper
             variant="outlined"
             sx={{
-                height: { xs: 'auto', md: 'calc(100dvh - 196px)' },
-                maxHeight: { xs: 420, md: 'none' },
-                minHeight: { md: 460 },
+                height: { xs: 'auto', lg: '100%' },
+                maxHeight: { xs: 420, lg: 640 },
+                minHeight: { lg: 460 },
                 display: 'flex',
                 flexDirection: 'column',
                 bgcolor: 'background.paper',
@@ -34,19 +43,29 @@ export const RecentOrdersList: React.FC<RecentOrdersListProps> = ({ latestOrder,
             }}
         >
             <Stack
-                direction="row"
-                spacing={1}
+                spacing={0.5}
                 sx={{
-                    alignItems: 'center',
                     px: 2,
                     py: 1.5,
                     borderBottom: 1,
                     borderColor: 'divider',
                 }}
             >
-                <ShoppingCartOutlined color="success" fontSize="small" />
-                <Typography variant="subtitle1" sx={{ fontWeight: 700, color: 'text.primary' }}>
-                    Đơn hàng chốt tự động ({recentOrders.length})
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                    <ShoppingCartOutlined color="success" fontSize="small" />
+                    <Typography variant="subtitle1" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                        Đơn hàng chốt tự động ({recentOrders.length})
+                    </Typography>
+                </Stack>
+                <Typography
+                    variant="caption"
+                    sx={{
+                        color: surfaceTokens.successText,
+                        fontWeight: 700,
+                        fontVariantNumeric: 'tabular-nums',
+                    }}
+                >
+                    Tổng tạm tính: {totalRevenue.toLocaleString('vi-VN')} ₫
                 </Typography>
             </Stack>
 
@@ -59,9 +78,9 @@ export const RecentOrdersList: React.FC<RecentOrdersListProps> = ({ latestOrder,
                         sx={{
                             mb: 1.5,
                             borderRadius: 2,
-                            bgcolor: '#ECFDF5',
-                            borderColor: '#047857',
-                            color: '#065F46',
+                            bgcolor: surfaceTokens.successSoft,
+                            borderColor: surfaceTokens.successMain,
+                            color: surfaceTokens.successText,
                             fontSize: '0.875rem',
                         }}
                     >
@@ -83,48 +102,80 @@ export const RecentOrdersList: React.FC<RecentOrdersListProps> = ({ latestOrder,
                     </Stack>
                 ) : (
                     <Stack spacing={1.25}>
-                        {recentOrders.map((ord) => (
-                            <Paper
-                                key={ord.orderId}
-                                variant="outlined"
-                                sx={{
-                                    p: 1.75,
-                                    borderRadius: 2,
-                                    bgcolor: 'background.paper',
-                                    borderLeft: '4px solid #047857',
-                                }}
-                            >
-                                <Stack
-                                    direction="row"
-                                    spacing={1}
-                                    sx={{ justifyContent: 'space-between', alignItems: 'flex-start', mb: 0.75 }}
+                        {recentOrders.map((ord) => {
+                            const amount = typeof ord.totalAmount === 'number' ? ord.totalAmount : ord.price;
+                            const timeLabel = formatTimeHHMM(ord.createdAt);
+
+                            return (
+                                <Paper
+                                    key={ord.orderId}
+                                    variant="outlined"
+                                    sx={{
+                                        p: 1.75,
+                                        borderRadius: 2,
+                                        bgcolor: 'background.paper',
+                                        borderLeft: `4px solid ${surfaceTokens.successMain}`,
+                                    }}
                                 >
-                                    <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
-                                        <CheckCircleOutlined color="success" sx={{ fontSize: 18, flexShrink: 0 }} />
-                                        <Typography variant="subtitle2" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>
-                                            {ord.productName}
-                                        </Typography>
+                                    <Stack
+                                        direction="row"
+                                        spacing={1}
+                                        sx={{ justifyContent: 'space-between', alignItems: 'flex-start', mb: 0.75 }}
+                                    >
+                                        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
+                                            <CheckCircleOutlined color="success" sx={{ fontSize: 18, flexShrink: 0 }} />
+                                            <Typography variant="subtitle2" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>
+                                                {ord.productName}
+                                            </Typography>
+                                        </Stack>
+                                        <Chip
+                                            label={ord.sku}
+                                            size="small"
+                                            color="success"
+                                            variant="outlined"
+                                            sx={{ fontWeight: 700, fontSize: '0.75rem', flexShrink: 0 }}
+                                        />
                                     </Stack>
-                                    <Chip
-                                        label={ord.sku}
-                                        size="small"
-                                        color="success"
-                                        variant="outlined"
-                                        sx={{ fontWeight: 700, fontSize: '0.75rem', flexShrink: 0 }}
-                                    />
-                                </Stack>
-                                <Typography variant="body2" color="text.primary" sx={{ mb: 0.5 }}>
-                                    Khách hàng: <strong>{ord.buyerName}</strong> • {ord.phone}
-                                </Typography>
-                                <Typography
-                                    variant="caption"
-                                    color="text.secondary"
-                                    sx={{ fontSize: '0.75rem', fontVariantNumeric: 'tabular-nums' }}
-                                >
-                                    {ord.price.toLocaleString('vi-VN')} ₫ • Đã gửi mã VietQR qua Inbox
-                                </Typography>
-                            </Paper>
-                        ))}
+                                    <Typography variant="body2" color="text.primary" sx={{ mb: 0.75 }}>
+                                        Khách hàng: <strong>{ord.buyerName}</strong> • {ord.phone}
+                                    </Typography>
+                                    <Stack
+                                        direction="row"
+                                        spacing={1}
+                                        sx={{ alignItems: 'center', justifyContent: 'space-between' }}
+                                    >
+                                        <Typography
+                                            variant="caption"
+                                            sx={{
+                                                color: surfaceTokens.successText,
+                                                fontWeight: 700,
+                                                fontSize: '0.75rem',
+                                                fontVariantNumeric: 'tabular-nums',
+                                            }}
+                                        >
+                                            {amount.toLocaleString('vi-VN')} ₫
+                                        </Typography>
+                                        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+                                            <Tooltip title="Đã gửi mã VietQR qua Inbox">
+                                                <QrCode2Outlined
+                                                    aria-label="Đã gửi mã VietQR qua Inbox"
+                                                    sx={{ fontSize: 17, color: surfaceTokens.successMain }}
+                                                />
+                                            </Tooltip>
+                                            {timeLabel && (
+                                                <Typography
+                                                    variant="caption"
+                                                    color="text.secondary"
+                                                    sx={{ fontSize: '0.75rem', fontVariantNumeric: 'tabular-nums' }}
+                                                >
+                                                    {timeLabel}
+                                                </Typography>
+                                            )}
+                                        </Stack>
+                                    </Stack>
+                                </Paper>
+                            );
+                        })}
                     </Stack>
                 )}
             </Box>

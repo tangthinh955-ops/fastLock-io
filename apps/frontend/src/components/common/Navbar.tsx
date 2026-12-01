@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AppBar,
   Box,
@@ -25,6 +25,11 @@ import { useAuth, type Role } from '../../context/AuthContext';
 import { surfaceTokens } from '../../theme';
 import { ROLE_HOME, getRoleMeta } from '../../utils/roleConfig';
 import {
+  LIVE_STATUS_EVENT,
+  dispatchSellerLiveStatus,
+  type SellerLiveStatusDetail,
+} from '../../utils/liveFormatters';
+import {
   MobileNavDrawer,
   getNavItemStyle,
   type NavItem,
@@ -48,7 +53,6 @@ const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
       label: 'Live Studio',
       path: '/seller/live-studio',
       icon: <VideocamOutlinedIcon fontSize="small" />,
-      isLive: true,
     },
     {
       label: 'Kho kiến thức',
@@ -80,12 +84,42 @@ export const Navbar: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [sellerIsLive, setSellerIsLive] = useState<boolean>(() =>
+    Boolean(sessionStorage.getItem('active_seller_stream_id')),
+  );
+
+  useEffect(() => {
+    const syncFromStorage = () => {
+      setSellerIsLive(Boolean(sessionStorage.getItem('active_seller_stream_id')));
+    };
+
+    const handleLiveStatusEvent = (event: Event) => {
+      const customEvent = event as CustomEvent<Partial<SellerLiveStatusDetail>>;
+      if (typeof customEvent.detail?.isLive === 'boolean') {
+        setSellerIsLive(customEvent.detail.isLive);
+      } else {
+        syncFromStorage();
+      }
+    };
+
+    syncFromStorage();
+    window.addEventListener('storage', syncFromStorage);
+    window.addEventListener(LIVE_STATUS_EVENT, handleLiveStatusEvent);
+
+    return () => {
+      window.removeEventListener('storage', syncFromStorage);
+      window.removeEventListener(LIVE_STATUS_EVENT, handleLiveStatusEvent);
+    };
+  }, [location.pathname, user?.id]);
 
   const isAuthPage =
     location.pathname === '/login' || location.pathname === '/register';
   if (!user || isAuthPage) return null;
 
-  const navItems = ROLE_NAV_ITEMS[user.role] ?? [];
+  const navItems = (ROLE_NAV_ITEMS[user.role] ?? []).map((item) => ({
+    ...item,
+    isLive: item.path === '/seller/live-studio' ? sellerIsLive : false,
+  }));
   const activeItem = navItems.find((item) => location.pathname === item.path);
   const roleBadge = getRoleMeta(user.role);
 
@@ -117,6 +151,7 @@ export const Navbar: React.FC = () => {
           .patch(`/livestreams/${activeStreamId}/end`)
           .catch(() => {});
         sessionStorage.removeItem('active_seller_stream_id');
+        dispatchSellerLiveStatus(false);
       }
     }
     setDrawerOpen(false);

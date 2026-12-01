@@ -1,10 +1,13 @@
-import React, { type RefObject } from 'react';
+import React, { useEffect, useRef, useState, type RefObject } from 'react';
 import {
   Box,
   Button,
   CircularProgress,
+  IconButton,
   Typography,
 } from '@mui/material';
+import FullscreenExitRoundedIcon from '@mui/icons-material/FullscreenExitRounded';
+import FullscreenRoundedIcon from '@mui/icons-material/FullscreenRounded';
 import LiveTvRoundedIcon from '@mui/icons-material/LiveTvRounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import VideocamOffRoundedIcon from '@mui/icons-material/VideocamOffRounded';
@@ -13,10 +16,12 @@ import VolumeOffRoundedIcon from '@mui/icons-material/VolumeOffRounded';
 import VolumeUpRoundedIcon from '@mui/icons-material/VolumeUpRounded';
 import type { ViewerVideoStatus } from '../../hooks/useLiveKitViewer';
 import { surfaceTokens } from '../../theme';
+import { formatElapsedDuration } from '../../utils/liveFormatters';
 
 interface LiveVideoPlayerProps {
   isLive: boolean;
   title?: string;
+  startedAt?: string;
   viewerCount?: number;
   videoRef: RefObject<HTMLVideoElement | null>;
   audioRef: RefObject<HTMLAudioElement | null>;
@@ -32,6 +37,7 @@ interface LiveVideoPlayerProps {
 export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
   isLive,
   title,
+  startedAt,
   viewerCount = 0,
   videoRef,
   audioRef,
@@ -43,19 +49,88 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
   onToggleMute,
   onRetry,
 }) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [isPortraitVideo, setIsPortraitVideo] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
   const showVideoElement = isLive && hasVideo && !videoMutedBySeller;
+  const fullscreenSupported =
+    typeof document !== 'undefined' && Boolean(document.fullscreenEnabled);
+
+  const updateVideoOrientation = (video: HTMLVideoElement) => {
+    if (video.videoWidth > 0 && video.videoHeight > 0) {
+      setIsPortraitVideo(video.videoHeight > video.videoWidth);
+    }
+  };
+
+  useEffect(() => {
+    if (!showVideoElement) {
+      setIsPortraitVideo(false);
+      return;
+    }
+    const video = videoRef.current;
+    if (video && video.videoWidth > 0 && video.videoHeight > 0) {
+      setIsPortraitVideo(video.videoHeight > video.videoWidth);
+    }
+  }, [showVideoElement, videoRef]);
+
+  useEffect(() => {
+    if (!isLive || !startedAt) return;
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isLive, startedAt]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const handleFullscreenChange = () => {
+      setIsFullscreen(document.fullscreenElement === containerRef.current);
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+    };
+  }, []);
+
+  const handleToggleFullscreen = () => {
+    const container = containerRef.current;
+    if (!container || typeof document === 'undefined') return;
+    if (document.fullscreenElement === container) {
+      void document.exitFullscreen?.().catch(() => {});
+    } else if (typeof container.requestFullscreen === 'function') {
+      void container.requestFullscreen().catch(() => {});
+    }
+  };
+
+  const elapsedDuration =
+    isLive && startedAt ? formatElapsedDuration(startedAt, nowMs) : '';
 
   return (
     <Box
+      ref={containerRef}
       sx={{
-        flex: { xs: 'none', md: 2 },
-        width: { xs: '100%', md: 'auto' },
-        aspectRatio: { xs: '16 / 9', md: 'auto' },
-        maxHeight: { xs: '34dvh', md: 'none' },
+        flex: { xs: 'none', md: 1 },
+        width: '100%',
+        height: isFullscreen
+          ? '100%'
+          : {
+              xs: isPortraitVideo ? '36dvh' : 'auto',
+              md: '100%',
+            },
+        aspectRatio: isFullscreen
+          ? 'auto'
+          : {
+              xs: isPortraitVideo ? 'auto' : '16 / 9',
+              md: 'auto',
+            },
+        maxHeight: isFullscreen ? 'none' : { xs: '38dvh', md: 'none' },
         minWidth: 0,
-        minHeight: { xs: 160, md: 360 },
+        minHeight: { xs: 180, md: 0 },
         bgcolor: surfaceTokens.videoStageBg,
-        borderRadius: { xs: 0, md: 3 },
+        borderRadius: isFullscreen ? 0 : { xs: 0, md: 3 },
         position: 'relative',
         overflow: 'hidden',
         display: 'flex',
@@ -68,6 +143,8 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
         autoPlay
         playsInline
         muted
+        onLoadedMetadata={(event) => updateVideoOrientation(event.currentTarget)}
+        onResize={(event) => updateVideoOrientation(event.currentTarget)}
         style={{
           width: '100%',
           height: '100%',
@@ -77,6 +154,7 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
       />
       <audio ref={audioRef} autoPlay muted={muted} style={{ display: 'none' }} />
 
+      {/* Top Overlay: Status, Duration, Viewer Count & Stream Title */}
       <Box
         sx={{
           position: 'absolute',
@@ -85,7 +163,7 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
           right: { xs: 10, md: 16 },
           display: 'flex',
           alignItems: 'center',
-          gap: 1,
+          gap: 0.75,
           minWidth: 0,
           zIndex: 10,
           pointerEvents: 'none',
@@ -95,7 +173,7 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
           sx={{
             bgcolor: isLive ? surfaceTokens.liveRed : 'rgba(15, 23, 42, 0.8)',
             color: '#FFFFFF',
-            px: 1.25,
+            px: 1.15,
             py: 0.4,
             borderRadius: 1.5,
             fontWeight: 700,
@@ -103,7 +181,7 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
             letterSpacing: '0.04em',
             display: 'inline-flex',
             alignItems: 'center',
-            gap: 0.75,
+            gap: 0.7,
             flexShrink: 0,
           }}
         >
@@ -114,36 +192,68 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
               height: 7,
               borderRadius: '50%',
               bgcolor: isLive ? '#FFFFFF' : '#94A3B8',
+              ...(isLive && {
+                '@keyframes livePulseDot': {
+                  '0%, 100%': { opacity: 1, transform: 'scale(1)' },
+                  '50%': { opacity: 0.45, transform: 'scale(0.82)' },
+                },
+                animation: 'livePulseDot 1.6s ease-in-out infinite',
+                '@media (prefers-reduced-motion: reduce)': {
+                  animation: 'none',
+                },
+              }),
             }}
           />
           {isLive ? 'LIVE' : 'OFFLINE'}
         </Box>
+
+        {elapsedDuration && (
+          <Box
+            sx={{
+              bgcolor: 'rgba(15, 23, 42, 0.8)',
+              color: '#F8FAFC',
+              px: 1,
+              py: 0.4,
+              borderRadius: 1.5,
+              fontWeight: 700,
+              fontSize: '0.75rem',
+              fontVariantNumeric: 'tabular-nums',
+              flexShrink: 0,
+            }}
+          >
+            {elapsedDuration}
+          </Box>
+        )}
+
         {isLive && (
           <Box
-            aria-label={`${viewerCount} người đang xem`}
+            role="status"
+            aria-atomic="true"
+            aria-label={`${viewerCount.toLocaleString('vi-VN')} người xem`}
             sx={{
               bgcolor: 'rgba(15, 23, 42, 0.8)',
               color: '#FFFFFF',
-              px: 1.15,
+              px: 1.1,
               py: 0.4,
               borderRadius: 1.5,
               fontWeight: 700,
               fontSize: '0.75rem',
               display: 'inline-flex',
               alignItems: 'center',
-              gap: 0.6,
+              gap: 0.55,
               flexShrink: 0,
               fontVariantNumeric: 'tabular-nums',
             }}
           >
             <VisibilityOutlinedIcon sx={{ fontSize: 15 }} />
-            {viewerCount.toLocaleString('vi-VN')}
+            <span>{viewerCount.toLocaleString('vi-VN')} người xem</span>
           </Box>
         )}
+
         {title && (
           <Box
             sx={{
-              display: 'inline-flex',
+              display: { xs: 'none', sm: 'inline-flex' },
               alignItems: 'center',
               gap: 0.75,
               bgcolor: 'rgba(15, 23, 42, 0.78)',
@@ -167,6 +277,7 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
         )}
       </Box>
 
+      {/* Center Status Placeholder when Video is Unavailable */}
       {!showVideoElement && (
         <Box
           sx={{
@@ -233,6 +344,42 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
         </Box>
       )}
 
+      {/* Centered-Bottom Floating Muted Autoplay Prompt (F12) */}
+      {isLive && showVideoElement && muted && (
+        <Button
+          variant="contained"
+          size="small"
+          startIcon={<VolumeOffRoundedIcon fontSize="small" />}
+          onClick={onToggleMute}
+          aria-label="Chạm để bật âm thanh livestream"
+          sx={{
+            position: 'absolute',
+            bottom: { xs: 56, md: 20 },
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 11,
+            borderRadius: 999,
+            px: 2,
+            py: 0.65,
+            minHeight: { xs: 36, md: 38 },
+            whiteSpace: 'nowrap',
+            bgcolor: 'rgba(15, 23, 42, 0.86)',
+            color: '#FFFFFF',
+            border: '1px solid rgba(255, 255, 255, 0.28)',
+            backdropFilter: 'blur(8px)',
+            fontWeight: 700,
+            fontSize: '0.8rem',
+            boxShadow: '0 6px 20px rgba(0, 0, 0, 0.35)',
+            '&:hover': {
+              bgcolor: 'rgba(15, 23, 42, 0.96)',
+            },
+          }}
+        >
+          Chạm để bật âm thanh
+        </Button>
+      )}
+
+      {/* Bottom-Right Controls: Error Toast, Audio Toggle & Fullscreen */}
       {isLive && (
         <Box
           sx={{
@@ -245,6 +392,7 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
             justifyContent: 'flex-end',
             gap: 1,
             zIndex: 10,
+            pointerEvents: 'none',
           }}
         >
           {videoError && showVideoElement && (
@@ -257,6 +405,7 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
                 py: 0.5,
                 borderRadius: 1,
                 minWidth: 0,
+                pointerEvents: 'auto',
               }}
             >
               {videoError}
@@ -269,13 +418,42 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
             startIcon={muted ? <VolumeOffRoundedIcon /> : <VolumeUpRoundedIcon />}
             onClick={onToggleMute}
             aria-label={muted ? 'Bật âm thanh livestream' : 'Tắt âm thanh livestream'}
-            sx={{ fontWeight: 700, flexShrink: 0 }}
+            sx={{
+              fontWeight: 700,
+              flexShrink: 0,
+              minHeight: { xs: 36, md: 36 },
+              pointerEvents: 'auto',
+            }}
           >
             {muted ? 'Bật tiếng' : 'Tắt tiếng'}
           </Button>
+          {fullscreenSupported && (
+            <IconButton
+              size="small"
+              onClick={handleToggleFullscreen}
+              aria-label={isFullscreen ? 'Thoát toàn màn hình' : 'Xem toàn màn hình'}
+              sx={{
+                minWidth: { xs: 36, md: 36 },
+                minHeight: { xs: 36, md: 36 },
+                bgcolor: 'rgba(15, 23, 42, 0.82)',
+                color: '#FFFFFF',
+                border: '1px solid rgba(255, 255, 255, 0.24)',
+                flexShrink: 0,
+                pointerEvents: 'auto',
+                '&:hover': {
+                  bgcolor: 'rgba(15, 23, 42, 0.96)',
+                },
+              }}
+            >
+              {isFullscreen ? (
+                <FullscreenExitRoundedIcon fontSize="small" />
+              ) : (
+                <FullscreenRoundedIcon fontSize="small" />
+              )}
+            </IconButton>
+          )}
         </Box>
       )}
     </Box>
   );
 };
-

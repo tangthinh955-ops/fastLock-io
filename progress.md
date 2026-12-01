@@ -1,5 +1,54 @@
 # TIẾN ĐỘ DỰ ÁN: LIVEORDER CHỐT ĐƠN ENGINE
 
+## Cập nhật 01/12/2026 — Nâng cấp Toàn diện UI/UX Livestream, Khung Dọc Mobile & Hộp thư (`feat/livestream-ui-ux-overhaul`)
+
+- ✅ **Hoàn thành** nâng cấp trọn gói UI/UX cho cả màn hình **Người xem (Buyer Livestream Room)**, **Streamer (Seller LiveStudio)**, **Hộp thư (Inbox)** và **Backend Realtime** (xử lý toàn bộ các lỗi P0/P1/P2 đã rà soát + lỗi quay dọc điện thoại & múi giờ Render):
+  - **Backend (`apps/backend`):**
+    - [livestream.gateway.ts](apps/backend/src/modules/livestream/livestream.gateway.ts), [order.controller.ts](apps/backend/src/modules/order/order.controller.ts), [order-expiration.service.ts](apps/backend/src/modules/order/order-expiration.service.ts) & [order-expiration.service.spec.ts](apps/backend/src/modules/order/order-expiration.service.spec.ts): bổ sung sự kiện Socket `stock_updated` (`ORDER_CREATED` / `ORDER_CANCELLED` / `ORDER_EXPIRED`) để cả Streamer lẫn Viewer tự đồng bộ lại tồn kho ngay khi có đơn mới, hủy đơn hoặc tự động hoàn kho sau 2 phút.
+    - [livestream-comment.processor.ts](apps/backend/src/modules/livestream/livestream-comment.processor.ts) & [livestream-comment.processor.spec.ts](apps/backend/src/modules/livestream/livestream-comment.processor.spec.ts): đính kèm `senderRole` trên sự kiện `comment_received` để hiển thị nhãn **"Chủ Shop"** khi Seller nhắn trả lời trong Live mà không kích hoạt chốt đơn.
+    - [direct-message.service.ts](apps/backend/src/modules/direct-message/direct-message.service.ts): khóa múi giờ `timeZone: 'Asia/Ho_Chi_Minh'` cho giờ hết hạn thanh toán trong tin nhắn hệ thống trên Render (khắc phục lệch 7 tiếng UTC).
+  - **Khóa khung Mobile Portrait, Hộp thư, Navbar & Tiện ích (`apps/frontend`):**
+    - [App.tsx](apps/frontend/src/App.tsx) & [InboxSplitLayout.tsx](apps/frontend/src/components/inbox/InboxSplitLayout.tsx): thêm `minHeight: 0` cho `<main>` và khóa chặt `height`/`maxHeight` theo `100dvh - navbar` + `overflow: 'hidden'` giúp khung Hộp thư trên điện thoại cầm dọc cuộn gọn bên trong, không kéo giãn xuống dưới màn hình.
+    - [theme.ts](apps/frontend/src/theme.ts), [liveFormatters.ts](apps/frontend/src/utils/liveFormatters.ts), [Navbar.tsx](apps/frontend/src/components/common/Navbar.tsx), [ShopLiveCard.tsx](apps/frontend/src/components/viewer/ShopLiveCard.tsx) & [ShopLiveDirectory.tsx](apps/frontend/src/components/viewer/ShopLiveDirectory.tsx): bổ sung `surfaceTokens.liveRedBorder`, tạo tiện ích chung (`isValidVnPhone`, `formatTimeHHMM`, `formatElapsedDuration`, `formatCountdownMMSS`, `playOrderChime`, `dispatchSellerLiveStatus`), chỉ tô đỏ tab `Live Studio` khi thực sự đang phát Live, ẩn email Seller trên thẻ Shop và bỏ chip trùng lặp.
+  - **Màn hình Buyer Livestream (`apps/frontend`):**
+    - [useViewerLivestream.ts](apps/frontend/src/hooks/useViewerLivestream.ts), [LivePinnedProductStrip.tsx](apps/frontend/src/components/viewer/LivePinnedProductStrip.tsx), [ViewerPage.tsx](apps/frontend/src/pages/viewer/ViewerPage.tsx), [LiveVideoPlayer.tsx](apps/frontend/src/components/viewer/LiveVideoPlayer.tsx), [LiveCommentPanel.tsx](apps/frontend/src/components/viewer/LiveCommentPanel.tsx), [LiveProductsCatalogModal.tsx](apps/frontend/src/components/viewer/LiveProductsCatalogModal.tsx), [LiveShopChatWidget.tsx](apps/frontend/src/components/viewer/LiveShopChatWidget.tsx) & [OrderConfirmModal.tsx](apps/frontend/src/components/viewer/OrderConfirmModal.tsx): khóa khung `100dvh - 56px` trên mobile, tự thích ứng video dọc/ngang, thêm **Dải sản phẩm ghim (Pinned Product Strip)** + modal sản phẩm dạng thẻ có ảnh 3D Cloudinary, tự điền `${sku} ` kèm auto-focus ô chat, overlay `"Chạm để bật âm thanh"`, nút Fullscreen, thời lượng Live & `"N người xem"` có `role="status"`, smart auto-scroll (`Có N bình luận mới ↓`) + cap 100 comment, nút kết nối lại khi OFFLINE/mất socket, ẩn FAB trùng trên tab Live, và nâng cấp `OrderConfirmModal` có validate regex SĐT VN, chọn số lượng `1..stock` và đồng hồ đếm ngược 2 phút.
+  - **Màn hình Seller LiveStudio (`apps/frontend`):**
+    - [useLiveKitPublisher.ts](apps/frontend/src/hooks/useLiveKitPublisher.ts), [LiveStudio.tsx](apps/frontend/src/pages/seller/LiveStudio.tsx), [StreamControlHeader.tsx](apps/frontend/src/components/stream/StreamControlHeader.tsx), [LiveSetupModal.tsx](apps/frontend/src/components/stream/LiveSetupModal.tsx), [WebCamPlayer.tsx](apps/frontend/src/components/stream/WebCamPlayer.tsx), [LiveInventoryList.tsx](apps/frontend/src/components/stream/LiveInventoryList.tsx), [RecentOrdersList.tsx](apps/frontend/src/components/stream/RecentOrdersList.tsx) & [LiveChatSidebar.tsx](apps/frontend/src/components/stream/LiveChatSidebar.tsx): hỗ trợ quay camera dọc/ngang tự nhiên trên điện thoại + nút đổi camera trước/sau, đồng bộ tiêu đề + reactive loading/error vào `LiveSetupModal`, chỉ mặc định chọn sản phẩm `stock > 0` (khóa SP hết hàng) kèm ảnh thumbnail, hộp thoại xác nhận kết thúc Live hiển thị số đơn & doanh thu, Seller trả lời trực tiếp trong Live Chat + bộ lọc (`Tất cả / Chốt đơn / Hết hàng`) + đồng nhất thứ tự tin + smart scroll, banner nổ đơn nổi trên video + âm thanh chime có nút tắt, cập nhật tồn kho realtime theo `stock_updated`, doanh thu tạm tính + thời lượng Live và thay toàn bộ barrel icon imports & raw hex.
+- ✅ **Kiểm chứng tổng thể (`feat/livestream-ui-ux-overhaul`):**
+  - `npm test -w apps/backend -- --runInBand`: **16/16 suites PASS, 191/191 tests PASS** (`20.962s`, `exit 0`).
+  - `npm run build:backend` (`nest build`): **PASS** (`exit 0`).
+  - `npm run lint -w apps/frontend` (`oxlint`): **0 errors** trên 71 files (0 warning mới, `exit 0`).
+  - `npm run build:frontend` (`tsc -b && vite build`, `8.36s`): **PASS** (`exit 0`).
+  - `git diff --check`: **PASS** (`exit 0`).
+
+---
+
+## Cập nhật 27/11/2026 (tiếp) — Cấu hình Cloudinary Frontend & Dữ liệu Mẫu 5 Shop Đa Ngành Kèm 31 Ảnh Minh họa 3D (`feat/seller-product-image-upload`)
+
+- ✅ **Hoàn thành** kết nối Cloudinary cho Frontend local và xây dựng bộ dữ liệu mẫu idempotent cho 5 Shop Seller đa dạng ngành hàng, đầy đủ chính sách Knowledge Base và ảnh minh họa 3D studio lưu trên Cloudinary CDN:
+  - **Cấu hình môi trường Cloudinary local:**
+    - Tạo `apps/frontend/.env` (được `.gitignore` bỏ qua) với `VITE_API_URL=http://localhost:3001`, `VITE_CLOUDINARY_CLOUD_NAME`, `VITE_CLOUDINARY_UPLOAD_PRESET` chuyển đúng từ `apps/backend/.env` sang nơi Vite đọc biến môi trường, đồng thời dọn 2 dòng `VITE_CLOUDINARY_*` đặt nhầm trong `apps/backend/.env`.
+  - **Render 31 ảnh minh họa 3D studio & tải lên Cloudinary:**
+    - Sinh 31 ảnh minh họa 3D phong cách studio đồng bộ theo bảng màu từng shop (kết hợp `image-generator` cho 9 mẫu đầu và bộ render Three.js WebGL PBR local cho 22 mẫu còn lại), tải toàn bộ lên Cloudinary qua Unsigned Upload Preset và xác minh **31/31 URL trả HTTP 200**.
+  - **Seed dữ liệu mẫu đa shop ([seed.ts](apps/backend/prisma/seed.ts)):**
+    - Khởi tạo idempotent **5 Shop Seller** (mật khẩu chung `123456`, giữ nguyên ID & FK đơn hàng lịch sử của `seller@liveorder.com`):
+      1. `seller@liveorder.com` — **LiveOrder Menswear — Thời Trang Nam** (7 SP: `SP01`–`SP06`, `QS01`).
+      2. `seller2@liveorder.com` — **Nàng Boutique — Thời Trang Nữ** (6 SP: `NB01`–`NB06`).
+      3. `seller3@liveorder.com` — **Urban Streetwear Studio** (6 SP: `SW01`–`SW06`).
+      4. `seller4@liveorder.com` — **HomeStyle — Gia Dụng Thông Minh** (6 SP: `HS01`–`HS06`).
+      5. `seller5@liveorder.com` — **GlowUp — Skincare & Beauty** (6 SP: `GU01`–`GU06`).
+    - Bổ sung **30 mục Knowledge Base (`KbEntry`)** (6 mục/shop, mỗi shop dưới ngưỡng `BACKFILL_BATCH_SIZE = 16` của RAG): bảng size/thông số chi tiết, phí ship & freeship, đổi trả/bảo hành, chốt đơn Livestream & VietQR payOS giữ đơn 2 phút, chất liệu/bảo quản và địa chỉ cửa hàng/lịch phát Live.
+    - Dọn an toàn 4 tài khoản test rác `mode-test-*@example.invalid` trống trong PostgreSQL local.
+- ✅ **Kiểm chứng tổng thể:**
+  - `npx prisma db seed` (chạy lặp kiểm chứng idempotent): **PASS** (`5` shop, `31` sản phẩm ảnh 3D, `30` chính sách KB, `0` ảnh thiếu, `0` KB vượt giới hạn độ dài, `31/31` HEAD HTTP 200 trên Cloudinary).
+  - `npm test -w apps/backend -- --runInBand`: **16/16 suites PASS, 190/190 tests PASS** (`19.309s`, `exit 0`).
+  - `npm run build:backend` (`nest build`): **PASS** (`exit 0`).
+  - `npm run lint -w apps/frontend` (`oxlint`): **0 errors** trên 69 files (`102ms`, `exit 0`).
+  - `npm run build:frontend` (`tsc -b && vite build`, `10.74s`): **PASS** (`exit 0`).
+  - `git diff --check`: **PASS** (`exit 0`).
+
+---
+
 ## Cập nhật 27/11/2026 — Upload Ảnh Sản phẩm Trực tiếp lên Cloudinary Free (`feat/seller-product-image-upload`)
 
 - ✅ **Hoàn thành** tính năng tải ảnh sản phẩm từ máy tính/điện thoại cho Seller lên **Cloudinary CDN** (Unsigned Upload Preset), đồng bộ xóa ảnh về PostgreSQL và hiển thị thumbnail sản phẩm mà không tốn RAM/băng thông backend Render Free, không thay đổi Prisma schema và không cài thêm thư viện ngoài:

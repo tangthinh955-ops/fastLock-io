@@ -72,6 +72,10 @@ export class OrderController {
                 phone: maskedPhone,
                 createdAt: order.createdAt,
             });
+            this.livestreamGateway.notifyStockUpdated(
+                confirmOrderDto.livestreamId,
+                'ORDER_CREATED',
+            );
 
             // Tự động gửi tin nhắn VietQR (ưu tiên payOS thật) vào Inbox của Buyer
             try {
@@ -157,6 +161,12 @@ export class OrderController {
         const updated = await this.orderService.updateOrderStatus(id, sellerId, dto.status);
         if (dto.status === OrderStatus.CANCELLED) {
             void this.paymentService.cancelPaymentLinkSafely(id);
+            if (previous.status === OrderStatus.PENDING && previous.livestreamId) {
+                this.livestreamGateway.notifyStockUpdated(
+                    previous.livestreamId,
+                    'ORDER_CANCELLED',
+                );
+            }
         } else if (
             dto.status === OrderStatus.PAID &&
             previous.status === OrderStatus.PENDING

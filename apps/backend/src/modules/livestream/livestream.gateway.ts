@@ -112,6 +112,16 @@ export class LivestreamGateway implements OnGatewayConnection, OnGatewayDisconne
         this.server.to(livestreamId).emit('new_order', orderData);
     }
 
+    notifyStockUpdated(
+        livestreamId: string,
+        reason: 'ORDER_CREATED' | 'ORDER_CANCELLED' | 'ORDER_EXPIRED' = 'ORDER_CREATED',
+    ) {
+        if (!livestreamId) return;
+        this.server
+            ?.to?.(livestreamId)
+            ?.emit('stock_updated', { livestreamId, reason });
+    }
+
     notifyStreamStarted(stream: {
         id: string;
         title: string;

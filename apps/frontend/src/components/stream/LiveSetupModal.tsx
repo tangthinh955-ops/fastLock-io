@@ -1,11 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import {
+    Alert,
+    Avatar,
     Dialog,
     DialogTitle,
     DialogContent,
     DialogActions,
     Button,
     TextField,
+    Tooltip,
     Typography,
     Box,
     Stack,
@@ -23,8 +26,11 @@ import {
 } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import LiveTvIcon from '@mui/icons-material/LiveTv';
+import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import apiClient from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
+
+const DEFAULT_STREAM_TITLE = 'Phiên Livestream chốt đơn hôm nay';
 
 export interface ProductItem {
     id: string;
@@ -32,6 +38,7 @@ export interface ProductItem {
     name: string;
     price: number;
     stock: number;
+    imageUrl?: string | null;
 }
 
 export interface LiveSetupData {
@@ -43,6 +50,8 @@ export interface LiveSetupData {
 interface LiveSetupModalProps {
     open: boolean;
     loading: boolean;
+    initialTitle?: string;
+    error?: string;
     onClose: () => void;
     onStartLive: (data: LiveSetupData) => void;
 }
@@ -50,16 +59,24 @@ interface LiveSetupModalProps {
 export const LiveSetupModal: React.FC<LiveSetupModalProps> = ({
     open,
     loading,
+    initialTitle,
+    error,
     onClose,
     onStartLive,
 }) => {
     const { user } = useAuth();
-    const [title, setTitle] = useState('Phiên Livestream chốt đơn hôm nay');
+    const [title, setTitle] = useState(DEFAULT_STREAM_TITLE);
     const [description, setDescription] = useState('');
     const [products, setProducts] = useState<ProductItem[]>([]);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [search, setSearch] = useState('');
     const [fetching, setFetching] = useState(false);
+
+    useEffect(() => {
+        if (!open) return;
+        setTitle(initialTitle?.trim() || DEFAULT_STREAM_TITLE);
+        setSearch('');
+    }, [open, initialTitle]);
 
     useEffect(() => {
         if (!open) return;
@@ -73,11 +90,14 @@ export const LiveSetupModal: React.FC<LiveSetupModalProps> = ({
                 if (isMounted) {
                     const list = res.data || [];
                     setProducts(list);
-                    setSelectedIds(list.map((p) => p.id));
+                    setSelectedIds(list.filter((p) => p.stock > 0).map((p) => p.id));
                 }
             })
             .catch(() => {
-                if (isMounted) setProducts([]);
+                if (isMounted) {
+                    setProducts([]);
+                    setSelectedIds([]);
+                }
             })
             .finally(() => {
                 if (isMounted) setFetching(false);
@@ -88,6 +108,12 @@ export const LiveSetupModal: React.FC<LiveSetupModalProps> = ({
         };
     }, [open, user?.id]);
 
+    const inStockProducts = products.filter((p) => p.stock > 0);
+    const allInStockSelected =
+        inStockProducts.length > 0 && selectedIds.length === inStockProducts.length;
+    const someInStockSelected =
+        selectedIds.length > 0 && selectedIds.length < inStockProducts.length;
+
     const filteredProducts = products.filter(
         (p) =>
             p.sku.toLowerCase().includes(search.toLowerCase()) ||
@@ -95,16 +121,19 @@ export const LiveSetupModal: React.FC<LiveSetupModalProps> = ({
     );
 
     const handleToggleAll = () => {
-        if (selectedIds.length === products.length) {
+        if (allInStockSelected) {
             setSelectedIds([]);
         } else {
-            setSelectedIds(products.map((p) => p.id));
+            setSelectedIds(inStockProducts.map((p) => p.id));
         }
     };
 
-    const handleToggleOne = (id: string) => {
+    const handleToggleOne = (product: ProductItem) => {
+        if (product.stock <= 0) return;
         setSelectedIds((prev) =>
-            prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+            prev.includes(product.id)
+                ? prev.filter((item) => item !== product.id)
+                : [...prev, product.id],
         );
     };
 
@@ -127,6 +156,12 @@ export const LiveSetupModal: React.FC<LiveSetupModalProps> = ({
             </DialogTitle>
 
             <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                {error && (
+                    <Alert severity="error" sx={{ borderRadius: 2 }}>
+                        {error}
+                    </Alert>
+                )}
+
                 <TextField
                     label="Tiêu đề phiên Live"
                     required
@@ -152,12 +187,22 @@ export const LiveSetupModal: React.FC<LiveSetupModalProps> = ({
                         sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}
                     >
                         <Typography component="div" variant="subtitle1" sx={{ fontWeight: 700 }}>
-                            Sản phẩm mở bán trong phiên live ({selectedIds.length}/{products.length})
+                            Sản phẩm mở bán trong phiên live ({selectedIds.length}/{inStockProducts.length} còn hàng)
                         </Typography>
-                        <Button size="small" onClick={handleToggleAll} disabled={fetching || products.length === 0}>
-                            {selectedIds.length === products.length ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
+                        <Button
+                            size="small"
+                            onClick={handleToggleAll}
+                            disabled={fetching || inStockProducts.length === 0}
+                        >
+                            {allInStockSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
                         </Button>
                     </Stack>
+
+                    {!fetching && selectedIds.length === 0 && (
+                        <Alert severity="warning" sx={{ mb: 1.5, borderRadius: 2 }}>
+                            Bạn chưa chọn sản phẩm nào. Hệ thống sẽ không thể tự động khớp mã SKU để chốt đơn nếu không có sản phẩm còn hàng được chọn.
+                        </Alert>
+                    )}
 
                     <TextField
                         size="small"
@@ -182,14 +227,15 @@ export const LiveSetupModal: React.FC<LiveSetupModalProps> = ({
                             <CircularProgress size={32} />
                         </Box>
                     ) : (
-                        <TableContainer component={Paper} variant="outlined" sx={{ maxHeight: 260 }}>
+                        <TableContainer component={Paper} variant="outlined" sx={{ maxHeight: 280 }}>
                             <Table size="small" stickyHeader>
                                 <TableHead>
                                     <TableRow>
                                         <TableCell padding="checkbox">
                                             <Checkbox
-                                                checked={products.length > 0 && selectedIds.length === products.length}
-                                                indeterminate={selectedIds.length > 0 && selectedIds.length < products.length}
+                                                checked={allInStockSelected}
+                                                indeterminate={someInStockSelected}
+                                                disabled={inStockProducts.length === 0}
                                                 onChange={handleToggleAll}
                                             />
                                         </TableCell>
@@ -208,38 +254,80 @@ export const LiveSetupModal: React.FC<LiveSetupModalProps> = ({
                                         </TableRow>
                                     ) : (
                                         filteredProducts.map((p) => {
-                                            const isSelected = selectedIds.includes(p.id);
+                                            const isOutOfStock = p.stock <= 0;
+                                            const isSelected = !isOutOfStock && selectedIds.includes(p.id);
                                             return (
                                                 <TableRow
                                                     key={p.id}
-                                                    hover
-                                                    onClick={() => handleToggleOne(p.id)}
-                                                    sx={{ cursor: 'pointer' }}
+                                                    hover={!isOutOfStock}
+                                                    onClick={() => handleToggleOne(p)}
+                                                    sx={{
+                                                        cursor: isOutOfStock ? 'not-allowed' : 'pointer',
+                                                        opacity: isOutOfStock ? 0.58 : 1,
+                                                    }}
                                                 >
                                                     <TableCell padding="checkbox">
-                                                        <Checkbox checked={isSelected} />
+                                                        <Checkbox checked={isSelected} disabled={isOutOfStock} />
                                                     </TableCell>
-                                                    <TableCell>
+                                                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
                                                         <Chip label={p.sku} size="small" color="primary" variant="outlined" sx={{ fontWeight: 700 }} />
                                                     </TableCell>
                                                     <TableCell>
-                                                        <Typography component="div" variant="body2" noWrap sx={{ maxWidth: 220, fontWeight: 600 }}>
-                                                            {p.name}
+                                                        <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', minWidth: 0 }}>
+                                                            <Avatar
+                                                                variant="rounded"
+                                                                src={p.imageUrl || undefined}
+                                                                alt={p.name}
+                                                                sx={{
+                                                                    width: 36,
+                                                                    height: 36,
+                                                                    borderRadius: 1.5,
+                                                                    bgcolor: 'action.hover',
+                                                                    color: 'text.secondary',
+                                                                    flexShrink: 0,
+                                                                }}
+                                                            >
+                                                                <Inventory2OutlinedIcon sx={{ fontSize: 18 }} />
+                                                            </Avatar>
+                                                            <Tooltip title={p.name} placement="top-start">
+                                                                <Typography
+                                                                    component="div"
+                                                                    variant="body2"
+                                                                    noWrap
+                                                                    sx={{ maxWidth: 240, fontWeight: 600 }}
+                                                                >
+                                                                    {p.name}
+                                                                </Typography>
+                                                            </Tooltip>
+                                                        </Stack>
+                                                    </TableCell>
+                                                    <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                                                        <Typography
+                                                            component="div"
+                                                            variant="body2"
+                                                            sx={{ fontWeight: 700, color: 'error.main', fontVariantNumeric: 'tabular-nums' }}
+                                                        >
+                                                            {p.price.toLocaleString('vi-VN')} ₫
                                                         </Typography>
                                                     </TableCell>
-                                                    <TableCell align="right">
-                                                        <Typography component="div" variant="body2" sx={{ fontWeight: 700, color: 'error.main' }}>
-                                                            {p.price.toLocaleString('vi-VN')} đ
-                                                        </Typography>
-                                                    </TableCell>
-                                                    <TableCell align="right">
-                                                        <Chip
-                                                            label={`${p.stock} cái`}
-                                                            size="small"
-                                                            color={p.stock > 0 ? 'success' : 'default'}
-                                                            variant="outlined"
-                                                            sx={{ fontSize: '0.75rem', height: 22 }}
-                                                        />
+                                                    <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                                                        {isOutOfStock ? (
+                                                            <Chip
+                                                                label="Hết hàng"
+                                                                size="small"
+                                                                color="error"
+                                                                variant="outlined"
+                                                                sx={{ fontSize: '0.75rem', height: 22, fontWeight: 700 }}
+                                                            />
+                                                        ) : (
+                                                            <Chip
+                                                                label={p.stock <= 3 ? `Sắp hết (${p.stock})` : `${p.stock} cái`}
+                                                                size="small"
+                                                                color={p.stock <= 3 ? 'warning' : 'success'}
+                                                                variant="outlined"
+                                                                sx={{ fontSize: '0.75rem', height: 22, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}
+                                                            />
+                                                        )}
                                                     </TableCell>
                                                 </TableRow>
                                             );
