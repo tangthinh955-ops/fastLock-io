@@ -2,12 +2,14 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Container, Snackbar, Alert, Box, Tabs, Tab } from '@mui/material';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
+import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined';
 import apiClient from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { ProductStatsHeader } from '../../components/product/ProductStatsHeader';
 import { ProductTableList } from '../../components/product/ProductTableList';
 import { ProductFormModal } from '../../components/product/ProductFormModal';
 import { SellerOrderTable, type Order } from '../../components/order/SellerOrderTable';
+import { SellerRevenueDashboard } from '../../components/analytics/SellerRevenueDashboard';
 
 export interface Product {
   id: string;
@@ -257,6 +259,12 @@ export const SellerDashboard: React.FC = () => {
             label="Đơn hàng Livestream"
             sx={{ fontWeight: 600, fontSize: '0.9375rem', minHeight: 48, py: 1 }}
           />
+          <Tab
+            icon={<AssessmentOutlinedIcon />}
+            iconPosition="start"
+            label="Doanh thu & Báo cáo"
+            sx={{ fontWeight: 600, fontSize: '0.9375rem', minHeight: 48, py: 1 }}
+          />
         </Tabs>
       </Box>
 
@@ -296,6 +304,15 @@ export const SellerDashboard: React.FC = () => {
           page={orderPage}
           totalPages={orderTotalPages}
           onPageChange={setOrderPage}
+        />
+      )}
+
+      {/* Tab 2: Doanh thu & Báo cáo ERP */}
+      {currentTab === 2 && (
+        <SellerRevenueDashboard
+          sellerId={sellerId}
+          enabled={currentTab === 2}
+          onSwitchToOrders={() => setCurrentTab(1)}
         />
       )}
 

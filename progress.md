@@ -1,5 +1,29 @@
 # TIẾN ĐỘ DỰ ÁN: LIVEORDER CHỐT ĐƠN ENGINE
 
+## Cập nhật 01/12/2026 (tiếp) — Phân hệ Quản lý Doanh thu & Báo cáo ERP cho Seller (`feat/seller-revenue-analytics`)
+
+- ✅ **Hoàn thành** phân hệ **Quản lý Doanh thu & Báo cáo ERP** (Tab thứ 3 **“Doanh thu & Báo cáo”** trên `SellerDashboard`) sử dụng 100% dữ liệu thật từ PostgreSQL theo múi giờ `Asia/Ho_Chi_Minh`, không cài thêm thư viện ngoài và không sửa Prisma schema:
+  - **Backend (`apps/backend`):**
+    - [get-seller-analytics-query.dto.ts](apps/backend/src/modules/order/dto/get-seller-analytics-query.dto.ts), [order-analytics.service.ts](apps/backend/src/modules/order/order-analytics.service.ts), [order-analytics.service.spec.ts](apps/backend/src/modules/order/order-analytics.service.spec.ts), [order.controller.ts](apps/backend/src/modules/order/order.controller.ts) & [order.module.ts](apps/backend/src/modules/order/order.module.ts):
+      - Bổ sung API `GET /orders/seller/analytics?days=7|14|30` (bảo vệ bằng `JwtAuthGuard` + `RolesGuard` `@Roles(Role.SELLER)`, đặt phía trên `@Get(':id')`).
+      - Tổng hợp chuẩn hóa theo múi giờ Việt Nam (`UTC+7`): 4 KPI kỳ hiện tại + `%` tăng trưởng so với kỳ trước, doanh thu & đơn hôm nay, doanh thu lũy kế từ Thứ 2 (`weekToDatePaidRevenue`) + `dayOfWeekIndex`, chuỗi doanh thu từng ngày (`PAID` / `PENDING` / `CANCELLED`), báo cáo doanh thu từng phiên Livestream (nổi bật `LIVE` / `Hôm nay`), Top 10 sản phẩm bán chạy (kèm tỷ trọng doanh thu & cảnh báo `lowStockAlert` khi tồn `<= 5`) và Top 10 sản phẩm tồn kho chưa phát sinh đơn trong kỳ.
+      - Thêm 7 unit tests kiểm chứng mốc chuyển ngày `UTC → UTC+7`, tăng trưởng kỳ trước, doanh thu tuần, phiên Live, hàng chạy/chậm và shop trống (không `NaN`/`Infinity`).
+  - **Frontend (`apps/frontend`):**
+    - [sellerAnalytics.ts](apps/frontend/src/types/sellerAnalytics.ts) & [useSellerAnalytics.ts](apps/frontend/src/hooks/useSellerAnalytics.ts): kiểu dữ liệu chặt chẽ, chống stale request (`requestIdRef`) và lưu mục tiêu doanh thu tuần theo `sellerId` trong `localStorage`.
+    - [SellerRevenueDashboard.tsx](apps/frontend/src/components/analytics/SellerRevenueDashboard.tsx): bộ lọc `7 ngày (Tuần)` / `14 ngày` / `30 ngày`, 4 thẻ KPI tổng quan và thanh **Tiến độ mục tiêu tuần (Bullet Progress)** có vạch tốc độ kỳ vọng theo ngày trong tuần (`Vượt tiến độ` / `Đúng tiến độ` / `Cần đẩy thêm`) cùng chỉnh sửa mục tiêu trực tiếp tại chỗ.
+    - [RevenueWeeklyChart.tsx](apps/frontend/src/components/analytics/RevenueWeeklyChart.tsx): biểu đồ cột nhóm Custom SVG tương tác (`PAID` vs `PENDING`, hỗ trợ hover + bàn phím `Tab/Arrow`, dải chi tiết theo ngày) kèm phễu phân bổ trạng thái đơn hàng.
+    - [LivestreamRevenueTable.tsx](apps/frontend/src/components/analytics/LivestreamRevenueTable.tsx): bảng doanh thu theo từng buổi Livestream (Desktop table + Mobile stacked cards), nổi bật `ĐANG LIVE` & `Hôm nay`, thời lượng, tỷ lệ thu tiền và doanh thu thực nhận.
+    - [ProductPerformancePanel.tsx](apps/frontend/src/components/analytics/ProductPerformancePanel.tsx): 2 cột song song **Mặt hàng đang chạy** (ảnh 3D Cloudinary, thanh tỷ trọng doanh thu, cảnh báo sắp hết kho) và **Cần đẩy sale / Ghim Live** (sản phẩm còn tồn chưa phát sinh đơn).
+    - [SellerDashboard.tsx](apps/frontend/src/pages/seller/SellerDashboard.tsx): tích hợp tab thứ 3 **“Doanh thu & Báo cáo”** tải lười khi Seller chọn tab.
+- ✅ **Kiểm chứng tổng thể (`feat/seller-revenue-analytics`):**
+  - `npm test -w apps/backend -- --runInBand`: **17/17 suites PASS, 198/198 tests PASS** (`order-analytics.service.spec.ts` 7/7 PASS, `exit 0`).
+  - `npm run build:backend` (`nest build`): **PASS** (`exit 0`).
+  - `npm run lint -w apps/frontend` (`oxlint`): **0 errors** trên 77 files (0 warning mới, `exit 0`).
+  - `npm run build:frontend` (`tsc -b && vite build`, `8.57s`): **PASS** (`exit 0`).
+  - `git diff --check`: **PASS** (`exit 0`).
+
+---
+
 ## Cập nhật 01/12/2026 — Nâng cấp Toàn diện UI/UX Livestream, Khung Dọc Mobile & Hộp thư (`feat/livestream-ui-ux-overhaul`)
 
 - ✅ **Hoàn thành** nâng cấp trọn gói UI/UX cho cả màn hình **Người xem (Buyer Livestream Room)**, **Streamer (Seller LiveStudio)**, **Hộp thư (Inbox)** và **Backend Realtime** (xử lý toàn bộ các lỗi P0/P1/P2 đã rà soát + lỗi quay dọc điện thoại & múi giờ Render):

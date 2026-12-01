@@ -1,9 +1,11 @@
 import { Controller, Post, Get, Patch, Body, Param, Query, UseGuards, Inject, forwardRef, Logger } from '@nestjs/common';
 import { OrderService } from './order.service';
+import { OrderAnalyticsService } from './order-analytics.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { ConfirmOrderDto } from './dto/confirm-order.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { GetOrdersQueryDto } from './dto/get-orders-query.dto';
+import { GetSellerAnalyticsQueryDto } from './dto/get-seller-analytics-query.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -19,6 +21,7 @@ export class OrderController {
 
     constructor(
         private readonly orderService: OrderService,
+        private readonly orderAnalyticsService: OrderAnalyticsService,
         private readonly directMessageService: DirectMessageService,
         private readonly paymentService: PaymentService,
         @Inject(forwardRef(() => LivestreamGateway))
@@ -124,6 +127,16 @@ export class OrderController {
             ...createOrderDto,
             buyerId,
         });
+    }
+
+    @Get('seller/analytics')
+    @UseGuards(JwtAuthGuard, RolesGuard)
+    @Roles(Role.SELLER)
+    async getSellerAnalytics(
+        @CurrentUser('userId') sellerId: string,
+        @Query() query: GetSellerAnalyticsQueryDto,
+    ) {
+        return this.orderAnalyticsService.getSellerAnalytics(sellerId, query.days ?? 7);
     }
 
     @Get('seller')
