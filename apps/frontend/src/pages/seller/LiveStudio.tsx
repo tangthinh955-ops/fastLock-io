@@ -1,5 +1,18 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Alert, Box, Container, Grid } from '@mui/material';
+import {
+    Alert,
+    Box,
+    Button,
+    Container,
+    Dialog,
+    DialogActions,
+    DialogContent,
+    DialogTitle,
+    Grid,
+    Paper,
+    Stack,
+    Typography,
+} from '@mui/material';
 import { io, Socket } from 'socket.io-client';
 import { useAuth } from '../../context/AuthContext';
 import apiClient from '../../api/client';
@@ -11,25 +24,37 @@ import { LiveInventoryList } from '../../components/stream/LiveInventoryList';
 import { WebCamPlayer } from '../../components/stream/WebCamPlayer';
 import { RecentOrdersList, type OrderNotification } from '../../components/stream/RecentOrdersList';
 import { LiveChatSidebar, type CommentItem } from '../../components/stream/LiveChatSidebar';
+import { dispatchSellerLiveStatus, playOrderChime } from '../../utils/liveFormatters';
 
 export const LiveStudio: React.FC = () => {
     const { user, token } = useAuth();
     const [isStreaming, setIsStreaming] = useState(false);
     const [streamTitle, setStreamTitle] = useState('Phiên Livestream chốt đơn hôm nay');
     const [currentStreamId, setCurrentStreamId] = useState<string | null>(null);
+    const [streamStartedAt, setStreamStartedAt] = useState<string | null>(null);
     const [streamError, setStreamError] = useState<string>('');
     const [setupModalOpen, setSetupModalOpen] = useState(false);
+    const [starting, setStarting] = useState(false);
+    const [endConfirmOpen, setEndConfirmOpen] = useState(false);
+    const [ending, setEnding] = useState(false);
+    const [soundEnabled, setSoundEnabled] = useState(true);
+    const [socketConnected, setSocketConnected] = useState(false);
+    const [stockRefreshTick, setStockRefreshTick] = useState(0);
+
     const startingRef = useRef(false);
     const studioMountedRef = useRef(true);
     const activeStreamIdRef = useRef<string | null>(null);
+    const soundEnabledRef = useRef(true);
 
     const {
         videoRef,
         camEnabled,
         micEnabled,
         videoError,
+        switchingCamera,
         toggleCamera,
         toggleMic,
+        switchCamera,
         startPublishing,
         stopPublishing,
     } = useLiveKitPublisher();
@@ -41,12 +66,21 @@ export const LiveStudio: React.FC = () => {
     const socketRef = useRef<Socket | null>(null);
     const latestOrderTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+    const handleToggleSound = useCallback(() => {
+        setSoundEnabled((prev) => {
+            const next = !prev;
+            soundEnabledRef.current = next;
+            return next;
+        });
+    }, []);
+
     const attachStreamSocket = useCallback(
         (streamId: string) => {
             if (socketRef.current) {
                 socketRef.current.disconnect();
                 socketRef.current = null;
             }
+            setSocketConnected(false);
 
             const socket = io(SOCKET_URL, {
                 auth: { token },
@@ -54,7 +88,12 @@ export const LiveStudio: React.FC = () => {
             socketRef.current = socket;
 
             socket.on('connect', () => {
+                setSocketConnected(true);
                 socket.emit('join_room', { livestreamId: streamId });
+            });
+
+            socket.on('disconnect', () => {
+                setSocketConnected(false);
             });
 
             socket.on(
@@ -82,12 +121,16 @@ export const LiveStudio: React.FC = () => {
             );
 
             socket.on('comment_received', (comment: CommentItem) => {
-                setComments((prev) => [comment, ...prev]);
+                setComments((prev) => [...prev, comment].slice(-150));
             });
 
             socket.on('new_order', (orderData: OrderNotification) => {
                 setLatestOrder(orderData);
-                setRecentOrders((prev) => [orderData, ...prev]);
+                setRecentOrders((prev) => [orderData, ...prev].slice(0, 100));
+                setStockRefreshTick((prev) => prev + 1);
+                if (soundEnabledRef.current) {
+                    playOrderChime();
+                }
                 if (latestOrderTimerRef.current) {
                     clearTimeout(latestOrderTimerRef.current);
                 }
@@ -96,6 +139,15 @@ export const LiveStudio: React.FC = () => {
                     setLatestOrder(null);
                 }, 6000);
             });
+
+            socket.on(
+                'stock_updated',
+                (payload: { livestreamId?: string; reason?: string }) => {
+                    if (payload?.livestreamId === streamId) {
+                        setStockRefreshTick((prev) => prev + 1);
+                    }
+                },
+            );
         },
         [token],
     );
@@ -104,7 +156,11 @@ export const LiveStudio: React.FC = () => {
         studioMountedRef.current = true;
         return () => {
             studioMountedRef.current = false;
+            const hadActiveStream = Boolean(activeStreamIdRef.current);
             activeStreamIdRef.current = null;
+            if (!hadActiveStream) {
+                dispatchSellerLiveStatus(false);
+            }
             if (latestOrderTimerRef.current) {
                 clearTimeout(latestOrderTimerRef.current);
                 latestOrderTimerRef.current = null;
@@ -141,6 +197,7 @@ export const LiveStudio: React.FC = () => {
                     id?: string;
                     title?: string;
                     status?: string;
+                    startedAt?: string | null;
                 } | null>(`/livestreams/active/seller/${user.id}`);
 
                 if (
@@ -156,14 +213,17 @@ export const LiveStudio: React.FC = () => {
                     activeStreamIdRef.current = res.data.id;
                     sessionStorage.setItem('active_seller_stream_id', res.data.id);
                     setCurrentStreamId(res.data.id);
+                    setStreamStartedAt(res.data.startedAt || new Date().toISOString());
                     if (res.data.title) {
                         setStreamTitle(res.data.title);
                     }
                     setIsStreaming(true);
+                    dispatchSellerLiveStatus(true);
                     attachStreamSocket(res.data.id);
                     void startPublishing(res.data.id);
                 } else {
                     sessionStorage.removeItem('active_seller_stream_id');
+                    dispatchSellerLiveStatus(false);
                 }
             } catch {
                 // Bỏ qua lỗi khôi phục phiên live để không cản trở thao tác tạo phiên mới
@@ -180,10 +240,18 @@ export const LiveStudio: React.FC = () => {
     const handleStartLive = async (setupData?: LiveSetupData) => {
         if (!user || isStreaming || startingRef.current) return;
         startingRef.current = true;
+        setStarting(true);
         setStreamError('');
         try {
             const title = setupData?.title || streamTitle;
-            const res = await apiClient.post('/livestreams', {
+            if (setupData?.title) {
+                setStreamTitle(setupData.title);
+            }
+            const res = await apiClient.post<{
+                id: string;
+                title?: string;
+                startedAt?: string | null;
+            }>('/livestreams', {
                 title,
                 description: setupData?.description || '',
                 productIds: setupData?.productIds || [],
@@ -192,6 +260,7 @@ export const LiveStudio: React.FC = () => {
 
             if (!studioMountedRef.current) {
                 sessionStorage.removeItem('active_seller_stream_id');
+                dispatchSellerLiveStatus(false);
                 void apiClient.patch(`/livestreams/${streamData.id}/end`).catch(() => {});
                 return;
             }
@@ -204,13 +273,16 @@ export const LiveStudio: React.FC = () => {
             setRecentOrders([]);
             setLatestOrder(null);
             setViewerCount(0);
+            setStockRefreshTick(0);
 
             activeStreamIdRef.current = streamData.id;
             sessionStorage.setItem('active_seller_stream_id', streamData.id);
             setCurrentStreamId(streamData.id);
             setStreamTitle(streamData.title || title);
+            setStreamStartedAt(streamData.startedAt || new Date().toISOString());
             setIsStreaming(true);
             setSetupModalOpen(false);
+            dispatchSellerLiveStatus(true);
 
             attachStreamSocket(streamData.id);
 
@@ -221,28 +293,66 @@ export const LiveStudio: React.FC = () => {
             }
         } finally {
             startingRef.current = false;
+            if (studioMountedRef.current) {
+                setStarting(false);
+            }
         }
     };
 
     const handleEndLive = async () => {
+        if (ending) return;
+        setEnding(true);
         const targetStreamId = activeStreamIdRef.current ?? currentStreamId;
         activeStreamIdRef.current = null;
         sessionStorage.removeItem('active_seller_stream_id');
-        await stopPublishing();
-        if (targetStreamId) {
-            try { await apiClient.patch(`/livestreams/${targetStreamId}/end`); } catch {}
-        }
-        if (socketRef.current) {
-            socketRef.current.emit('leave_room', { livestreamId: targetStreamId });
-            socketRef.current.disconnect();
-            socketRef.current = null;
-        }
-        if (studioMountedRef.current) {
-            setIsStreaming(false);
-            setCurrentStreamId(null);
-            setViewerCount(0);
+        dispatchSellerLiveStatus(false);
+
+        try {
+            await stopPublishing();
+            if (targetStreamId) {
+                try {
+                    await apiClient.patch(`/livestreams/${targetStreamId}/end`);
+                } catch {}
+            }
+            if (socketRef.current) {
+                socketRef.current.emit('leave_room', { livestreamId: targetStreamId });
+                socketRef.current.disconnect();
+                socketRef.current = null;
+            }
+            if (latestOrderTimerRef.current) {
+                clearTimeout(latestOrderTimerRef.current);
+                latestOrderTimerRef.current = null;
+            }
+            if (studioMountedRef.current) {
+                setIsStreaming(false);
+                setCurrentStreamId(null);
+                setStreamStartedAt(null);
+                setLatestOrder(null);
+                setViewerCount(0);
+                setSocketConnected(false);
+                setEndConfirmOpen(false);
+            }
+        } finally {
+            if (studioMountedRef.current) {
+                setEnding(false);
+            }
         }
     };
+
+    const handleSendSellerComment = useCallback((text: string) => {
+        const trimmed = text.trim();
+        const streamId = activeStreamIdRef.current;
+        if (!trimmed || !streamId || !socketRef.current?.connected) return;
+        socketRef.current.emit('send_comment', {
+            livestreamId: streamId,
+            commentText: trimmed,
+        });
+    }, []);
+
+    const sessionRevenue = recentOrders.reduce(
+        (sum, ord) => sum + (typeof ord.totalAmount === 'number' ? ord.totalAmount : ord.price),
+        0,
+    );
 
     return (
         <Box
@@ -257,19 +367,95 @@ export const LiveStudio: React.FC = () => {
                 <StreamControlHeader
                     isStreaming={isStreaming}
                     streamTitle={streamTitle}
+                    startedAt={streamStartedAt}
+                    soundEnabled={soundEnabled}
                     onTitleChange={setStreamTitle}
-                    onStartLive={() => setSetupModalOpen(true)}
-                    onEndLive={handleEndLive}
+                    onToggleSound={handleToggleSound}
+                    onStartLive={() => {
+                        setStreamError('');
+                        setSetupModalOpen(true);
+                    }}
+                    onEndLive={() => setEndConfirmOpen(true)}
                 />
 
                 <LiveSetupModal
                     open={setupModalOpen}
-                    loading={startingRef.current}
-                    onClose={() => setSetupModalOpen(false)}
+                    loading={starting}
+                    initialTitle={streamTitle}
+                    error={streamError}
+                    onClose={() => {
+                        setSetupModalOpen(false);
+                        setStreamError('');
+                    }}
                     onStartLive={handleStartLive}
                 />
 
-                {streamError && (
+                <Dialog
+                    open={endConfirmOpen}
+                    onClose={ending ? undefined : () => setEndConfirmOpen(false)}
+                    maxWidth="xs"
+                    fullWidth
+                >
+                    <DialogTitle sx={{ fontWeight: 700 }}>
+                        Xác nhận kết thúc Livestream?
+                    </DialogTitle>
+                    <DialogContent dividers>
+                        <Stack spacing={1.5}>
+                            <Typography variant="body2" color="text.secondary">
+                                Phiên phát sóng sẽ dừng ngay lập tức và khách hàng sẽ không thể tiếp tục chốt đơn trong phòng Live này.
+                            </Typography>
+                            <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2, bgcolor: 'background.default' }}>
+                                <Stack spacing={0.75}>
+                                    <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+                                        <Typography variant="body2" color="text.secondary">
+                                            Người đang xem
+                                        </Typography>
+                                        <Typography variant="body2" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                                            {viewerCount.toLocaleString('vi-VN')}
+                                        </Typography>
+                                    </Stack>
+                                    <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+                                        <Typography variant="body2" color="text.secondary">
+                                            Đơn đã chốt
+                                        </Typography>
+                                        <Typography variant="body2" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                                            {recentOrders.length} đơn
+                                        </Typography>
+                                    </Stack>
+                                    <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+                                        <Typography variant="body2" color="text.secondary">
+                                            Doanh thu tạm tính
+                                        </Typography>
+                                        <Typography variant="body2" color="success.main" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                                            {sessionRevenue.toLocaleString('vi-VN')} ₫
+                                        </Typography>
+                                    </Stack>
+                                </Stack>
+                            </Paper>
+                        </Stack>
+                    </DialogContent>
+                    <DialogActions sx={{ px: 3, py: 2 }}>
+                        <Button
+                            onClick={() => setEndConfirmOpen(false)}
+                            disabled={ending}
+                            color="inherit"
+                        >
+                            Tiếp tục Live
+                        </Button>
+                        <Button
+                            variant="contained"
+                            color="error"
+                            disabled={ending}
+                            onClick={() => {
+                                void handleEndLive();
+                            }}
+                        >
+                            {ending ? 'Đang kết thúc...' : 'Kết thúc Live'}
+                        </Button>
+                    </DialogActions>
+                </Dialog>
+
+                {!setupModalOpen && streamError && (
                     <Alert
                         severity="error"
                         onClose={() => setStreamError('')}
@@ -293,14 +479,18 @@ export const LiveStudio: React.FC = () => {
                             micEnabled={micEnabled}
                             isStreaming={isStreaming}
                             viewerCount={viewerCount}
+                            startedAt={streamStartedAt}
+                            latestOrder={latestOrder}
+                            switchingCamera={switchingCamera}
                             onToggleCam={() => { void toggleCamera(); }}
                             onToggleMic={() => { void toggleMic(); }}
+                            onSwitchCamera={() => { void switchCamera(); }}
                         />
                         {isStreaming && (
                             <Box sx={{ mt: 2.5 }}>
                                 <LiveInventoryList
                                     livestreamId={currentStreamId}
-                                    refreshTrigger={recentOrders.length}
+                                    refreshTrigger={stockRefreshTick}
                                 />
                             </Box>
                         )}
@@ -311,7 +501,11 @@ export const LiveStudio: React.FC = () => {
                     </Grid>
 
                     <Grid size={{ xs: 12, md: 6, lg: 3 }}>
-                        <LiveChatSidebar comments={comments} />
+                        <LiveChatSidebar
+                            comments={comments}
+                            connected={isStreaming && socketConnected}
+                            onSendComment={handleSendSellerComment}
+                        />
                     </Grid>
                 </Grid>
             </Container>

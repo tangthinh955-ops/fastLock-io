@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   createLocalTracks,
+  type CreateLocalTracksOptions,
   type LocalTrack,
+  type LocalVideoTrack,
   Room,
   RoomEvent,
   type TrackPublishOptions,
+  type VideoCaptureOptions,
   VideoPresets,
 } from 'livekit-client';
 import apiClient from '../api/client';
@@ -21,20 +24,71 @@ interface LivekitTokenResponse {
   canPublish: boolean;
 }
 
+export type CameraFacingMode = 'user' | 'environment';
+
 type LiveKitRoomAdapter = MinimalRoomLike<LocalTrack>;
 
 const VIDEO_PUBLISH_BITRATE = 1_200_000;
+const PORTRAIT_VIDEO_RESOLUTION = {
+  width: 720,
+  height: 1280,
+  frameRate: 30,
+};
+
+const isPortraitViewport = () =>
+  typeof window !== 'undefined' && window.innerHeight > window.innerWidth;
+
+const buildVideoCaptureOptions = (
+  facingMode: CameraFacingMode,
+): VideoCaptureOptions => {
+  if (isPortraitViewport()) {
+    return {
+      facingMode,
+      resolution: PORTRAIT_VIDEO_RESOLUTION,
+    };
+  }
+
+  return {
+    facingMode,
+    resolution: VideoPresets.h720.resolution,
+  };
+};
+
+const createTracksWithOrientationFallback = async (
+  options: CreateLocalTracksOptions,
+): Promise<LocalTrack[]> => {
+  try {
+    return await createLocalTracks(options);
+  } catch (error) {
+    if (
+      options.video &&
+      typeof options.video === 'object' &&
+      'resolution' in options.video
+    ) {
+      const { facingMode } = options.video;
+      return createLocalTracks({
+        ...options,
+        video: facingMode ? { facingMode } : true,
+      });
+    }
+    throw error;
+  }
+};
 
 export const useLiveKitPublisher = () => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const coordinatorRef = useRef<ReturnType<
     typeof createPublisherCoordinator<LocalTrack, LiveKitRoomAdapter>
   > | null>(null);
+  const facingModeRef = useRef<CameraFacingMode>('user');
+  const switchingCameraRef = useRef(false);
 
   const [camEnabled, setCamEnabled] = useState(true);
   const [micEnabled, setMicEnabled] = useState(true);
   const [publishing, setPublishing] = useState(false);
   const [videoError, setVideoError] = useState('');
+  const [facingMode, setFacingMode] = useState<CameraFacingMode>('user');
+  const [switchingCamera, setSwitchingCamera] = useState(false);
 
   const getCoordinator = useCallback(() => {
     if (!coordinatorRef.current) {
@@ -43,9 +97,10 @@ export const useLiveKitPublisher = () => {
         LiveKitRoomAdapter
       >({
         acquireTracks: () =>
-          acquireMediaTracksWithWarning(createLocalTracks, {
-            resolution: VideoPresets.h720.resolution,
-          }),
+          acquireMediaTracksWithWarning(
+            createTracksWithOrientationFallback,
+            buildVideoCaptureOptions(facingModeRef.current),
+          ),
       });
     }
     return coordinatorRef.current;
@@ -130,6 +185,42 @@ export const useLiveKitPublisher = () => {
     } catch (error) {
       console.error('Chuyển trạng thái micro thất bại:', error);
       setVideoError('Không thể bật/tắt micro. Hãy kiểm tra quyền thiết bị.');
+    }
+  }, [getCoordinator]);
+
+  const switchCamera = useCallback(async () => {
+    if (switchingCameraRef.current) return;
+    const { videoTrack } = getCoordinator().getTracks();
+    if (!videoTrack || videoTrack.kind !== 'video') return;
+
+    const localVideoTrack = videoTrack as LocalVideoTrack;
+    const nextMode: CameraFacingMode =
+      facingModeRef.current === 'user' ? 'environment' : 'user';
+    const nextOptions = buildVideoCaptureOptions(nextMode);
+
+    switchingCameraRef.current = true;
+    setSwitchingCamera(true);
+    setVideoError('');
+
+    try {
+      try {
+        await localVideoTrack.restartTrack(nextOptions);
+      } catch {
+        await localVideoTrack.restartTrack({ facingMode: nextMode });
+      }
+      facingModeRef.current = nextMode;
+      setFacingMode(nextMode);
+      if (videoRef.current) {
+        localVideoTrack.attach(videoRef.current);
+      }
+    } catch (error) {
+      console.error('Đổi camera thất bại:', error);
+      setVideoError(
+        'Không thể chuyển đổi camera. Thiết bị của bạn có thể chỉ có một camera hoặc chưa cấp quyền.',
+      );
+    } finally {
+      switchingCameraRef.current = false;
+      setSwitchingCamera(false);
     }
   }, [getCoordinator]);
 
@@ -228,8 +319,11 @@ export const useLiveKitPublisher = () => {
     micEnabled,
     publishing,
     videoError,
+    facingMode,
+    switchingCamera,
     toggleCamera,
     toggleMic,
+    switchCamera,
     startPublishing,
     stopPublishing,
   };

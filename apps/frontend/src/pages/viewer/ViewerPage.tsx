@@ -14,10 +14,11 @@ import StorefrontOutlinedIcon from '@mui/icons-material/StorefrontOutlined';
 import SwapHorizRoundedIcon from '@mui/icons-material/SwapHorizRounded';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { LiveCommentPanel } from '../../components/viewer/LiveCommentPanel';
-import { LiveShopChatWidget } from '../../components/viewer/LiveShopChatWidget';
-import { OrderConfirmModal } from '../../components/viewer/OrderConfirmModal';
+import { LivePinnedProductStrip } from '../../components/viewer/LivePinnedProductStrip';
 import { LiveProductsCatalogModal } from '../../components/viewer/LiveProductsCatalogModal';
+import { LiveShopChatWidget } from '../../components/viewer/LiveShopChatWidget';
 import { LiveVideoPlayer } from '../../components/viewer/LiveVideoPlayer';
+import { OrderConfirmModal } from '../../components/viewer/OrderConfirmModal';
 import { ShopLiveDirectory } from '../../components/viewer/ShopLiveDirectory';
 import {
   ShopStorefrontView,
@@ -29,9 +30,14 @@ import { useViewerLivestream } from '../../hooks/useViewerLivestream';
 import { surfaceTokens } from '../../theme';
 
 const TOP_BAR_BTN_SX = {
-  minHeight: { xs: 44, md: 36 },
+  minHeight: { xs: 36, md: 36 },
+  px: { xs: 1, sm: 1.5 },
+  minWidth: 'auto',
   borderRadius: 2,
   fontWeight: 600,
+  fontSize: { xs: '0.75rem', sm: '0.8125rem' },
+  whiteSpace: 'nowrap',
+  flexShrink: 0,
 } as const;
 
 export const ViewerPage: React.FC = () => {
@@ -71,7 +77,8 @@ export const ViewerPage: React.FC = () => {
   );
   const prevSellerIdRef = useRef<string | null>(selectedSellerId);
   const prevChatParamRef = useRef<string | null>(chatParam);
-  const chatEndRef = useRef<HTMLDivElement>(null);
+  const commentInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingCommentFocusRef = useRef(false);
 
   useEffect(() => {
     setInputText('');
@@ -94,11 +101,34 @@ export const ViewerPage: React.FC = () => {
     prevChatParamRef.current = chatParam;
   }, [selectedSellerId, chatParam]);
 
+  const focusCommentInputNextFrame = useCallback(() => {
+    requestAnimationFrame(() => {
+      const input = commentInputRef.current;
+      if (!input) return;
+      input.focus();
+      const length = input.value.length;
+      input.setSelectionRange?.(length, length);
+    });
+  }, []);
+
   useEffect(() => {
-    if (livestream.comments.length > 0) {
-      chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (activeTab === 'live' && pendingCommentFocusRef.current) {
+      pendingCommentFocusRef.current = false;
+      focusCommentInputNextFrame();
     }
-  }, [livestream.comments]);
+  }, [activeTab, focusCommentInputNextFrame]);
+
+  const handleSelectSkuForComment = useCallback(
+    (sku: string) => {
+      setInputText(`${sku} `);
+      if (commentInputRef.current) {
+        focusCommentInputNextFrame();
+      } else {
+        pendingCommentFocusRef.current = true;
+      }
+    },
+    [focusCommentInputNextFrame],
+  );
 
   const handleConsumePrefill = useCallback(() => setChatPrefillMessage(null), []);
 
@@ -108,7 +138,6 @@ export const ViewerPage: React.FC = () => {
     if (livestream.sendComment(text)) setInputText('');
   };
 
-  const liveShopsCount = livestream.shops.filter((shop) => shop.isLive).length;
   const otherLiveCount = livestream.shops.filter(
     (shop) => shop.isLive && shop.id !== selectedSellerId,
   ).length;
@@ -117,18 +146,25 @@ export const ViewerPage: React.FC = () => {
     livestream.activeStream?.seller.name ||
     'Phòng Livestream';
   const productCount = livestream.selectedShop?.productCount ?? 0;
+  const storeTabLabel = livestream.selectedShop
+    ? `Cửa hàng (${productCount})`
+    : 'Cửa hàng';
   const isLiveRoomLayout = Boolean(selectedSellerId && activeTab === 'live');
   const storefrontShop: ShopStorefrontInfo | null = selectedSellerId
     ? livestream.selectedShop
-      ? { ...livestream.selectedShop, isLive: isShopLive, activeStream: livestream.activeStream }
+      ? {
+          ...livestream.selectedShop,
+          isLive: isShopLive,
+          activeStream: livestream.activeStream,
+        }
       : {
-        id: selectedSellerId,
-        name: currentShopName,
-        productCount: 0,
-        isLive: isShopLive,
-        activeStream: livestream.activeStream,
-        kbHighlights: [],
-      }
+          id: selectedSellerId,
+          name: currentShopName,
+          productCount: 0,
+          isLive: isShopLive,
+          activeStream: livestream.activeStream,
+          kbHighlights: [],
+        }
     : null;
 
   return (
@@ -138,21 +174,22 @@ export const ViewerPage: React.FC = () => {
       sx={
         isLiveRoomLayout
           ? {
-            flex: 1,
-            minHeight: { xs: 'calc(100dvh - 56px)', md: 0 },
-            height: { xs: 'auto', md: 'calc(100dvh - 64px)' },
-            px: { xs: 0, md: 3 },
-            py: { xs: 0, md: 2.5 },
-            display: 'flex',
-            flexDirection: 'column',
-          }
+              flex: 1,
+              height: { xs: 'calc(100dvh - 56px)', md: 'calc(100dvh - 64px)' },
+              maxHeight: { xs: 'calc(100dvh - 56px)', md: 'calc(100dvh - 64px)' },
+              overflow: 'hidden',
+              px: { xs: 0, md: 3 },
+              py: { xs: 0, md: 2.5 },
+              display: 'flex',
+              flexDirection: 'column',
+            }
           : {
-            flex: 1,
-            px: { xs: 2, md: 3 },
-            py: { xs: 2, md: 2.5 },
-            display: 'flex',
-            flexDirection: 'column',
-          }
+              flex: 1,
+              px: { xs: 2, md: 3 },
+              py: { xs: 2, md: 2.5 },
+              display: 'flex',
+              flexDirection: 'column',
+            }
       }
     >
       {!selectedSellerId ? (
@@ -170,42 +207,67 @@ export const ViewerPage: React.FC = () => {
           {/* Selected Room Top Bar */}
           <Stack
             direction="row"
-            spacing={1.25}
-            useFlexGap
+            spacing={0.75}
             sx={{
               alignItems: 'center',
               justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              px: isLiveRoomLayout ? { xs: 1.5, md: 0 } : 0,
-              py: isLiveRoomLayout ? { xs: 1, md: 0 } : 0,
+              flexWrap: { xs: isLiveRoomLayout ? 'nowrap' : 'wrap', md: 'nowrap' },
+              px: isLiveRoomLayout ? { xs: 1, md: 0 } : 0,
+              py: isLiveRoomLayout ? { xs: 0.65, md: 0 } : 0,
               mb: isLiveRoomLayout ? { xs: 0, md: 1.5 } : 2,
-              bgcolor: isLiveRoomLayout ? { xs: 'background.paper', md: 'transparent' } : 'transparent',
-              borderBottom: isLiveRoomLayout ? { xs: '1px solid', md: 'none' } : 'none',
+              bgcolor: isLiveRoomLayout
+                ? { xs: 'background.paper', md: 'transparent' }
+                : 'transparent',
+              borderBottom: isLiveRoomLayout
+                ? { xs: '1px solid', md: 'none' }
+                : 'none',
               borderColor: 'divider',
               flexShrink: 0,
+              gap: 0.75,
+              overflowX: isLiveRoomLayout ? { xs: 'auto', md: 'visible' } : 'visible',
+              scrollbarWidth: 'none',
+              '&::-webkit-scrollbar': { display: 'none' },
             }}
           >
-            <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', minWidth: 0, flex: 1 }}>
+            <Stack
+              direction="row"
+              spacing={0.75}
+              sx={{ alignItems: 'center', minWidth: 0, flex: 1 }}
+            >
               <Button
                 variant="outlined"
                 size="small"
-                startIcon={<ArrowBackRoundedIcon fontSize="small" />}
+                aria-label="Quay lại danh sách Shop"
                 onClick={() => setSearchParams({})}
                 sx={{
-                  minHeight: { xs: 44, md: 40 },
+                  minHeight: { xs: 36, md: 40 },
+                  minWidth: { xs: 36, sm: 'auto' },
+                  px: { xs: 0.75, sm: 1.5 },
                   borderRadius: 2,
                   borderColor: 'divider',
                   color: 'text.primary',
                   bgcolor: 'background.paper',
                   flexShrink: 0,
+                  gap: 0.5,
                 }}
               >
-                Danh sách Shop
+                <ArrowBackRoundedIcon fontSize="small" />
+                <Box
+                  component="span"
+                  sx={{ display: { xs: 'none', sm: 'inline' }, whiteSpace: 'nowrap' }}
+                >
+                  Danh sách Shop
+                </Box>
               </Button>
               <Typography
                 variant="subtitle1"
                 noWrap
-                sx={{ fontWeight: 700, color: 'text.primary', minWidth: 0 }}
+                sx={{
+                  fontWeight: 700,
+                  color: 'text.primary',
+                  minWidth: 0,
+                  fontSize: { xs: '0.88rem', sm: '1rem' },
+                }}
                 title={currentShopName}
               >
                 {currentShopName}
@@ -214,42 +276,57 @@ export const ViewerPage: React.FC = () => {
                 size="small"
                 label={isShopLive ? 'LIVE' : 'OFFLINE'}
                 sx={{
-                  height: 24,
+                  height: 22,
                   fontWeight: 700,
-                  fontSize: '0.72rem',
+                  fontSize: '0.7rem',
                   flexShrink: 0,
-                  bgcolor: isShopLive ? surfaceTokens.liveRed : surfaceTokens.mutedBg,
+                  bgcolor: isShopLive
+                    ? surfaceTokens.liveRed
+                    : surfaceTokens.mutedBg,
                   color: isShopLive ? '#FFFFFF' : 'text.secondary',
                 }}
               />
             </Stack>
 
-            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center', flexShrink: 0 }}>
+            <Stack
+              direction="row"
+              spacing={0.75}
+              sx={{ alignItems: 'center', flexShrink: 0 }}
+            >
               <Button
                 variant={activeTab === 'live' ? 'contained' : 'outlined'}
                 color={isShopLive ? 'error' : 'primary'}
                 size="small"
-                startIcon={<LiveTvRoundedIcon fontSize="small" />}
-                onClick={() => setSearchParams({ sellerId: selectedSellerId, tab: 'live' })}
+                startIcon={<LiveTvRoundedIcon sx={{ fontSize: 16 }} />}
+                onClick={() =>
+                  setSearchParams({ sellerId: selectedSellerId, tab: 'live' })
+                }
                 sx={TOP_BAR_BTN_SX}
               >
-                Phòng Live
+                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+                  Phòng Live
+                </Box>
+                <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>
+                  Live
+                </Box>
               </Button>
               <Button
                 variant={activeTab === 'store' ? 'contained' : 'outlined'}
                 color="primary"
                 size="small"
-                startIcon={<StorefrontOutlinedIcon fontSize="small" />}
-                onClick={() => setSearchParams({ sellerId: selectedSellerId, tab: 'store' })}
+                startIcon={<StorefrontOutlinedIcon sx={{ fontSize: 16 }} />}
+                onClick={() =>
+                  setSearchParams({ sellerId: selectedSellerId, tab: 'store' })
+                }
                 sx={TOP_BAR_BTN_SX}
               >
-                Cửa hàng ({productCount})
+                {storeTabLabel}
               </Button>
               {otherLiveCount > 0 && (
                 <Button
                   variant="outlined"
                   size="small"
-                  startIcon={<SwapHorizRoundedIcon fontSize="small" />}
+                  startIcon={<SwapHorizRoundedIcon sx={{ fontSize: 16 }} />}
                   onClick={() => setSearchParams({})}
                   sx={{
                     ...TOP_BAR_BTN_SX,
@@ -258,7 +335,7 @@ export const ViewerPage: React.FC = () => {
                     borderColor: surfaceTokens.primaryBorder,
                   }}
                 >
-                  Đổi phòng ({liveShopsCount} đang live)
+                  Đổi phòng ({otherLiveCount} live)
                 </Button>
               )}
             </Stack>
@@ -272,27 +349,56 @@ export const ViewerPage: React.FC = () => {
                 display: 'flex',
                 flexDirection: { xs: 'column', md: 'row' },
                 gap: { xs: 0, md: 2.5 },
+                overflow: 'hidden',
               }}
             >
-              <LiveVideoPlayer
-                isLive={isShopLive}
-                title={livestream.activeStream?.title}
-                viewerCount={livestream.viewerCount}
-                videoRef={livekit.videoRef}
-                audioRef={livekit.audioRef}
-                videoStatus={livekit.videoStatus}
-                hasVideo={livekit.hasVideo}
-                videoMutedBySeller={livekit.videoMutedBySeller}
-                muted={livekit.muted}
-                videoError={livekit.videoError}
-                onToggleMute={() => { void livekit.toggleMute(); }}
-                onRetry={livekit.retry}
-              />
+              {/* Left Column: Live Video Stage + Pinned Live Products Strip */}
+              <Box
+                sx={{
+                  flex: { xs: 'none', md: 2 },
+                  minWidth: 0,
+                  minHeight: 0,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: { xs: 0, md: 1.5 },
+                }}
+              >
+                <LiveVideoPlayer
+                  isLive={isShopLive}
+                  title={livestream.activeStream?.title}
+                  startedAt={livestream.activeStream?.startedAt}
+                  viewerCount={livestream.viewerCount}
+                  videoRef={livekit.videoRef}
+                  audioRef={livekit.audioRef}
+                  videoStatus={livekit.videoStatus}
+                  hasVideo={livekit.hasVideo}
+                  videoMutedBySeller={livekit.videoMutedBySeller}
+                  muted={livekit.muted}
+                  videoError={livekit.videoError}
+                  onToggleMute={() => {
+                    void livekit.toggleMute();
+                  }}
+                  onRetry={livekit.retry}
+                />
 
+                <LivePinnedProductStrip
+                  livestreamId={livestream.activeStream?.id}
+                  stockVersion={livestream.stockVersion}
+                  onQuickOrder={handleSelectSkuForComment}
+                  onOpenCatalog={() => setCatalogOpen(true)}
+                />
+              </Box>
+
+              {/* Right Column: Live Comment Panel */}
               <LiveCommentPanel
                 activeStream={livestream.activeStream}
-                shopName={livestream.selectedShop?.name || livestream.activeStream?.seller.name}
-                canConsult={Boolean(livestream.selectedShop || livestream.activeStream)}
+                shopName={
+                  livestream.selectedShop?.name ||
+                  livestream.activeStream?.seller.name
+                }
+                canConsult={Boolean(
+                  livestream.selectedShop || livestream.activeStream,
+                )}
                 loading={livestream.loading}
                 connected={livestream.connected}
                 error={livestream.error}
@@ -303,9 +409,15 @@ export const ViewerPage: React.FC = () => {
                 onInputChange={setInputText}
                 onSend={handleSendMessage}
                 onRetry={livestream.loadActiveStream}
-                onOpenConsult={() => { if (selectedSellerId) setChatWidgetOpen(true); }}
+                onReconnect={livestream.reconnectSocket}
+                onOpenConsult={() => {
+                  if (selectedSellerId) setChatWidgetOpen(true);
+                }}
                 onOpenCatalog={() => setCatalogOpen(true)}
-                chatEndRef={chatEndRef}
+                inputRef={commentInputRef}
+                productCount={
+                  livestream.selectedShop ? productCount : undefined
+                }
               />
             </Box>
           ) : !tabParam && livestream.loading && !livestream.selectedShop ? (
@@ -324,10 +436,12 @@ export const ViewerPage: React.FC = () => {
             storefrontShop && (
               <ShopStorefrontView
                 shop={storefrontShop}
-                onGoToLive={() => setSearchParams({ sellerId: selectedSellerId, tab: 'live' })}
+                onGoToLive={() =>
+                  setSearchParams({ sellerId: selectedSellerId, tab: 'live' })
+                }
                 onBuyInLive={(sku) => {
-                  setInputText(`${sku} `);
                   setSearchParams({ sellerId: selectedSellerId, tab: 'live' });
+                  handleSelectSkuForComment(sku);
                 }}
                 onAskAi={(prefillPrompt) => {
                   if (prefillPrompt.trim()) setChatPrefillMessage(prefillPrompt);
@@ -342,6 +456,7 @@ export const ViewerPage: React.FC = () => {
               sellerId={selectedSellerId}
               shopName={currentShopName}
               open={chatWidgetOpen}
+              hideFloatingFab={activeTab === 'live'}
               prefillMessage={chatPrefillMessage}
               onConsumePrefill={handleConsumePrefill}
               onOpen={() => setChatWidgetOpen(true)}
@@ -349,12 +464,17 @@ export const ViewerPage: React.FC = () => {
                 setChatWidgetOpen(false);
                 if (searchParams.get('chat')) {
                   setSearchParams(
-                    { sellerId: selectedSellerId, ...(tabParam ? { tab: tabParam } : {}) },
+                    {
+                      sellerId: selectedSellerId,
+                      ...(tabParam ? { tab: tabParam } : {}),
+                    },
                     { replace: true },
                   );
                 }
               }}
-              onOpenFullInbox={() => navigate(`/inbox?sellerId=${selectedSellerId}`)}
+              onOpenFullInbox={() =>
+                navigate(`/inbox?sellerId=${selectedSellerId}`)
+              }
             />
           )}
 
@@ -362,15 +482,17 @@ export const ViewerPage: React.FC = () => {
             open={Boolean(livestream.draftOrder)}
             data={livestream.draftOrder}
             onClose={() => livestream.setDraftOrder(null)}
-            onSuccess={() => { }}
+            onSuccess={() => {}}
+            onOpenInbox={() => navigate(`/inbox?sellerId=${selectedSellerId}`)}
           />
 
           <LiveProductsCatalogModal
             open={catalogOpen}
             livestreamId={livestream.activeStream?.id}
             shopName={currentShopName}
+            stockVersion={livestream.stockVersion}
             onClose={() => setCatalogOpen(false)}
-            onSelectSku={(sku) => setInputText(sku)}
+            onSelectSku={handleSelectSkuForComment}
           />
         </>
       )}

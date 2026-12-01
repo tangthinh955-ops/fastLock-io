@@ -45,8 +45,9 @@ export const InboxSplitLayout: React.FC<InboxSplitLayoutProps> = ({
       maxWidth="xl"
       disableGutters
       sx={{
-        flex: 1,
-        minHeight: 0,
+        height: { xs: 'calc(100dvh - 56px)', md: 'calc(100dvh - 64px)' },
+        maxHeight: { xs: 'calc(100dvh - 56px)', md: 'calc(100dvh - 64px)' },
+        overflow: 'hidden',
         px: { xs: 0, md: 3 },
         py: { xs: 0, md: 2.5 },
         display: 'flex',
@@ -58,7 +59,8 @@ export const InboxSplitLayout: React.FC<InboxSplitLayoutProps> = ({
         sx={{
           flex: 1,
           minHeight: 0,
-          height: { xs: 'calc(100dvh - 56px)', md: 'calc(100dvh - 104px)' },
+          height: '100%',
+          maxHeight: '100%',
           borderRadius: { xs: 0, md: 3 },
           overflow: 'hidden',
           border: { xs: 'none', md: `1px solid ${surfaceTokens.borderSubtle}` },
@@ -66,7 +68,12 @@ export const InboxSplitLayout: React.FC<InboxSplitLayoutProps> = ({
           flexDirection: 'column',
         }}
       >
-        <Box sx={{ display: { xs: mobilePane === 'list' ? 'block' : 'none', md: 'block' } }}>
+        <Box
+          sx={{
+            flexShrink: 0,
+            display: { xs: mobilePane === 'list' ? 'block' : 'none', md: 'block' },
+          }}
+        >
           <InboxPageHeader title={headerTitle} description={headerDescription} />
         </Box>
 
@@ -74,6 +81,7 @@ export const InboxSplitLayout: React.FC<InboxSplitLayoutProps> = ({
           sx={{
             flex: 1,
             minHeight: 0,
+            overflow: 'hidden',
             display: 'flex',
             flexDirection: 'row',
             bgcolor: surfaceTokens.pageBg,
@@ -90,7 +98,9 @@ export const InboxSplitLayout: React.FC<InboxSplitLayoutProps> = ({
                 md: 'row',
               },
               width: { xs: '100%', md: 'auto' },
+              height: '100%',
               minHeight: 0,
+              overflow: 'hidden',
             }}
           >
             {sidebar}
@@ -113,6 +123,8 @@ export const InboxSplitLayout: React.FC<InboxSplitLayoutProps> = ({
               flex: 1,
               minWidth: 0,
               minHeight: 0,
+              height: '100%',
+              overflow: 'hidden',
               display: {
                 xs: mobilePane === 'chat' ? 'flex' : 'none',
                 md: 'flex',

@@ -10,6 +10,7 @@ export const surfaceTokens = {
   videoFrameBg: '#0B1120',
   liveRed: '#DC2626',
   liveRedSoft: '#FEF2F2',
+  liveRedBorder: '#FECACA',
   liveRedText: '#991B1B',
   primaryMain: '#1D4ED8',
   primarySoft: '#EFF6FF',

@@ -25,6 +25,7 @@ interface LiveShopChatWidgetProps {
   sellerId: string;
   shopName: string;
   open: boolean;
+  hideFloatingFab?: boolean;
   prefillMessage?: string | null;
   onConsumePrefill?: () => void;
   onOpen: () => void;
@@ -36,6 +37,7 @@ export const LiveShopChatWidget: React.FC<LiveShopChatWidgetProps> = ({
   sellerId,
   shopName,
   open,
+  hideFloatingFab = false,
   prefillMessage,
   onConsumePrefill,
   onOpen,
@@ -71,6 +73,10 @@ export const LiveShopChatWidget: React.FC<LiveShopChatWidgetProps> = ({
   const avatarLabel = shopName.trim().charAt(0).toUpperCase() || 'S';
 
   if (!open) {
+    if (hideFloatingFab) {
+      return null;
+    }
+
     return (
       <Box
         sx={{

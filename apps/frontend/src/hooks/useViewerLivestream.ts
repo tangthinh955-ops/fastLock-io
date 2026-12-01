@@ -4,7 +4,7 @@ import apiClient from '../api/client';
 import { SOCKET_URL } from '../config/env';
 import type { DraftOrderData } from '../components/viewer/OrderConfirmModal';
 
-const COMMENT_HISTORY_LIMIT = 10;
+const COMMENT_HISTORY_LIMIT = 100;
 
 export interface ActiveLivestream {
   id: string;
@@ -33,6 +33,7 @@ export interface LivestreamComment {
   livestreamId?: string;
   buyerId?: string;
   buyerName: string;
+  senderRole?: string;
   content: string;
   isOrder?: boolean;
   sku?: string;
@@ -99,6 +100,7 @@ export const useViewerLivestream = ({
   const [socketConnected, setSocketConnected] = useState(false);
   const [roomJoined, setRoomJoined] = useState(false);
   const [viewerCount, setViewerCount] = useState(0);
+  const [stockVersion, setStockVersion] = useState(0);
   const [error, setError] = useState('');
   const buyerIdRef = useRef(buyerId);
   buyerIdRef.current = buyerId;
@@ -326,6 +328,24 @@ export const useViewerLivestream = ({
       }
     });
 
+    socket.on(
+      'stock_updated',
+      (data: { livestreamId?: string; reason?: string }) => {
+        const activeId = activeStreamRef.current?.id;
+        if (activeId && data?.livestreamId === activeId) {
+          setStockVersion((v) => v + 1);
+        }
+      },
+    );
+
+    socket.on('new_order', (data?: { livestreamId?: string }) => {
+      const activeId = activeStreamRef.current?.id;
+      if (!activeId) return;
+      if (!data?.livestreamId || data.livestreamId === activeId) {
+        setStockVersion((v) => v + 1);
+      }
+    });
+
     socket.on('order_failed', (data: { buyerId?: string; message?: string }) => {
       if (!data.buyerId || data.buyerId === buyerIdRef.current) {
         setError(data.message || 'Sản phẩm hiện đã hết hàng.');
@@ -384,6 +404,16 @@ export const useViewerLivestream = ({
     [activeStream, buyerId, buyerName, roomJoined, socketConnected],
   );
 
+  const reconnectSocket = useCallback(() => {
+    const socket = socketRef.current;
+    if (socket && !socket.connected) {
+      socket.connect();
+    } else if (socket?.connected && activeStreamRef.current) {
+      socket.emit('join_room', { livestreamId: activeStreamRef.current.id });
+    }
+    void loadActiveStream();
+  }, [loadActiveStream]);
+
   const selectedShop = shops.find((s) => s.id === selectedSellerId) ?? null;
 
   return {
@@ -396,8 +426,10 @@ export const useViewerLivestream = ({
     loading,
     connected: socketConnected && roomJoined,
     viewerCount,
+    stockVersion,
     error,
     loadActiveStream,
+    reconnectSocket,
     sendComment,
   };
 };

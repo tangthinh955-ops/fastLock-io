@@ -1,6 +1,7 @@
 import { OrderStatus } from '@prisma/client';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { DirectMessageService } from '../direct-message/direct-message.service';
+import { LivestreamGateway } from '../livestream/livestream.gateway';
 import { PaymentService } from '../payment/payment.service';
 import { OrderExpirationService } from './order-expiration.service';
 
@@ -134,5 +135,47 @@ describe('OrderExpirationService', () => {
     expect(cancelled).toBe(0);
     expect(prisma.product.update).not.toHaveBeenCalled();
     expect(directMessageService.sendOrderExpiredMessage).not.toHaveBeenCalled();
+  });
+
+  it('notifies livestream room via livestreamGateway.notifyStockUpdated when an overdue order is expired and refunded', async () => {
+    const { prisma, paymentService, directMessageService } = createMocks();
+    const livestreamGateway = {
+      notifyStockUpdated: jest.fn(),
+    };
+    const service = new OrderExpirationService(
+      prisma as unknown as PrismaService,
+      paymentService as unknown as PaymentService,
+      directMessageService as unknown as DirectMessageService,
+      livestreamGateway as unknown as LivestreamGateway,
+    );
+    const now = new Date('2026-11-25T15:30:00.000Z');
+    prisma.order.findMany.mockResolvedValue([
+      {
+        id: 'ord-overdue-socket-1',
+        buyerId: 'buyer-1',
+        livestreamId: 'stream-live-1',
+        totalAmount: 199000,
+        status: OrderStatus.PENDING,
+        payosOrderCode: null,
+        livestream: { sellerId: 'seller-1' },
+        items: [
+          {
+            productId: 'prod-1',
+            quantity: 1,
+            product: { name: 'Áo thun basic', sku: 'SP01' },
+          },
+        ],
+      },
+    ]);
+    prisma.order.updateMany.mockResolvedValue({ count: 1 });
+    prisma.product.update.mockResolvedValue({});
+
+    const cancelled = await service.expireOverdueOrders(now);
+
+    expect(cancelled).toBe(1);
+    expect(livestreamGateway.notifyStockUpdated).toHaveBeenCalledWith(
+      'stream-live-1',
+      'ORDER_EXPIRED',
+    );
   });
 });

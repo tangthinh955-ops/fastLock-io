@@ -1,12 +1,16 @@
 import {
+  forwardRef,
+  Inject,
   Injectable,
   Logger,
   OnModuleDestroy,
   OnModuleInit,
+  Optional,
 } from '@nestjs/common';
 import { OrderStatus } from '@prisma/client';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { DirectMessageService } from '../direct-message/direct-message.service';
+import { LivestreamGateway } from '../livestream/livestream.gateway';
 import { PaymentService } from '../payment/payment.service';
 
 const SWEEP_INTERVAL_MS = 15_000;
@@ -22,6 +26,9 @@ export class OrderExpirationService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly paymentService: PaymentService,
     private readonly directMessageService: DirectMessageService,
+    @Optional()
+    @Inject(forwardRef(() => LivestreamGateway))
+    private readonly livestreamGateway?: LivestreamGateway,
   ) {}
 
   onModuleInit() {
@@ -112,6 +119,13 @@ export class OrderExpirationService implements OnModuleInit, OnModuleDestroy {
         this.logger.log(
           `Đã tự động hủy đơn hết hạn ${order.id} và hoàn kho cho ${order.items.length} sản phẩm.`,
         );
+
+        if (order.livestreamId) {
+          this.livestreamGateway?.notifyStockUpdated(
+            order.livestreamId,
+            'ORDER_EXPIRED',
+          );
+        }
 
         await this.paymentService.cancelPaymentLinkSafely(
           order.id,
