@@ -32,6 +32,37 @@ export const surfaceTokens = {
   textMuted: '#64748B',
 } as const;
 
+export const liveStudioTokens = {
+  stageBg: '#0B1220',
+  surfaceBg: '#111A2E',
+  surfaceElevated: '#17233B',
+  surfaceHover: '#1E2D4A',
+  inputBg: '#0E1626',
+  border: 'rgba(148, 163, 184, 0.18)',
+  borderStrong: 'rgba(148, 163, 184, 0.30)',
+  glassBg: 'rgba(11, 18, 32, 0.80)',
+  glassBorder: 'rgba(248, 250, 252, 0.16)',
+  textPrimary: '#F1F5F9',
+  textSecondary: '#94A3B8',
+  textMuted: '#64748B',
+  liveCrimson: '#E11D48',
+  liveCrimsonSoft: 'rgba(225, 29, 72, 0.16)',
+  liveCrimsonBorder: 'rgba(244, 63, 94, 0.42)',
+  spotlightAccent: '#F97316',
+  spotlightCta: '#EA580C',
+  spotlightCtaHover: '#C2410C',
+  spotlightSoft: 'rgba(249, 115, 22, 0.15)',
+  spotlightBorder: 'rgba(251, 146, 60, 0.45)',
+  spotlightText: '#FDBA74',
+  orderEmerald: '#10B981',
+  orderEmeraldSoft: 'rgba(16, 185, 129, 0.16)',
+  orderEmeraldBorder: 'rgba(52, 211, 153, 0.40)',
+  orderEmeraldText: '#6EE7B7',
+  primarySoft: 'rgba(59, 130, 246, 0.18)',
+  primaryBorder: 'rgba(96, 165, 250, 0.42)',
+  primaryText: '#93C5FD',
+} as const;
+
 export const appTheme = createTheme({
   palette: {
     mode: 'light',

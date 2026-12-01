@@ -15,6 +15,15 @@ import { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
 import { createCorsOptions } from '../../core/config/cors.config';
 import { PrismaService } from '../../core/prisma/prisma.service';
 
+export interface PinnedProductPayload {
+    id: string;
+    sku: string;
+    name: string;
+    price: number;
+    stock: number;
+    imageUrl: string | null;
+}
+
 @Injectable()
 @WebSocketGateway({
     cors: createCorsOptions(),
@@ -26,6 +35,8 @@ export class LivestreamGateway implements OnGatewayConnection, OnGatewayDisconne
     private readonly logger = new Logger(LivestreamGateway.name);
     // Map livestreamId -> (socketId -> buyerUserId) để đếm chính xác số người xem (BUYER) duy nhất
     private readonly roomViewers = new Map<string, Map<string, string>>();
+    // Map livestreamId -> sản phẩm đang được ghim (Spotlight Pin) trên phiên Live
+    private readonly roomPinnedProducts = new Map<string, PinnedProductPayload>();
 
     constructor(
         private readonly commentProcessor: LivestreamCommentProcessor,
@@ -105,7 +116,8 @@ export class LivestreamGateway implements OnGatewayConnection, OnGatewayDisconne
 
     notifyStreamEnded(livestreamId: string) {
         this.roomViewers.delete(livestreamId);
-        this.server.emit('stream_ended', { livestreamId });
+        this.roomPinnedProducts.delete(livestreamId);
+        this.server?.emit?.('stream_ended', { livestreamId });
     }
 
     notifyNewOrder(livestreamId: string, orderData: unknown) {
@@ -177,8 +189,89 @@ export class LivestreamGateway implements OnGatewayConnection, OnGatewayDisconne
             livestreamId,
             status: 'SUCCESS',
             viewerCount,
+            pinnedProduct: this.roomPinnedProducts.get(livestreamId) ?? null,
         });
         this.emitViewerCount(livestreamId);
+    }
+
+    @SubscribeMessage('pin_product')
+    async handlePinProduct(
+        @ConnectedSocket() client: Socket,
+        @MessageBody()
+        data: { livestreamId?: string; productId?: string | null } | undefined,
+    ) {
+        const authUser = client.data?.user as
+            | { userId?: string; role?: string }
+            | undefined;
+        if (!authUser?.userId || authUser.role !== 'SELLER') {
+            client.emit('pin_product_error', {
+                message: 'Chỉ chủ Shop mới có quyền ghim sản phẩm trên phiên Live.',
+            });
+            return;
+        }
+
+        const livestreamId =
+            typeof data?.livestreamId === 'string' ? data.livestreamId.trim() : '';
+        if (!livestreamId) {
+            return;
+        }
+
+        const stream = await this.prisma.livestream.findUnique({
+            where: { id: livestreamId },
+            select: { id: true, sellerId: true, status: true },
+        });
+        if (!stream || stream.sellerId !== authUser.userId || stream.status !== 'LIVE') {
+            client.emit('pin_product_error', {
+                message: 'Bạn không có quyền ghim sản phẩm cho phiên Live này.',
+            });
+            return;
+        }
+
+        const rawProductId = data?.productId;
+        const productId =
+            rawProductId === null || rawProductId === undefined
+                ? ''
+                : String(rawProductId).trim();
+
+        if (!productId) {
+            this.roomPinnedProducts.delete(livestreamId);
+            this.server
+                ?.to?.(livestreamId)
+                ?.emit('pinned_product_changed', { livestreamId, product: null });
+            return;
+        }
+
+        const product = await this.prisma.product.findFirst({
+            where: { id: productId, sellerId: authUser.userId },
+            select: {
+                id: true,
+                sku: true,
+                name: true,
+                price: true,
+                stock: true,
+                imageUrl: true,
+            },
+        });
+        if (!product) {
+            client.emit('pin_product_error', {
+                message: 'Sản phẩm không tồn tại hoặc không thuộc Shop của bạn.',
+            });
+            return;
+        }
+
+        const pinned: PinnedProductPayload = {
+            id: product.id,
+            sku: product.sku,
+            name: product.name,
+            price: product.price,
+            stock: product.stock,
+            imageUrl: product.imageUrl ?? null,
+        };
+
+        this.roomPinnedProducts.set(livestreamId, pinned);
+        this.server
+            ?.to?.(livestreamId)
+            ?.emit('pinned_product_changed', { livestreamId, product: pinned });
     }
 
     @SubscribeMessage('leave_room')

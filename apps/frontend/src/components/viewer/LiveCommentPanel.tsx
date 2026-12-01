@@ -21,7 +21,7 @@ import type {
   ActiveLivestream,
   LivestreamComment,
 } from '../../hooks/useViewerLivestream';
-import { surfaceTokens } from '../../theme';
+import { liveStudioTokens } from '../../theme';
 import { formatTimeHHMM } from '../../utils/liveFormatters';
 
 interface LiveCommentPanelProps {
@@ -148,6 +148,7 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
 
   const showCountBadge =
     typeof productCount === 'number' && productCount > 0;
+  const canSend = Boolean(inputText.trim() && connected);
 
   return (
     <Paper
@@ -158,11 +159,12 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
         maxWidth: { md: 440 },
         minHeight: 0,
         borderRadius: { xs: 0, md: 3 },
-        border: { xs: 'none', md: `1px solid ${surfaceTokens.borderSubtle}` },
-        borderTop: { xs: `1px solid ${surfaceTokens.borderSubtle}` },
+        border: { xs: 'none', md: `1px solid ${liveStudioTokens.border}` },
+        borderTop: `1px solid ${liveStudioTokens.border}`,
         display: 'flex',
         flexDirection: 'column',
-        bgcolor: 'background.paper',
+        bgcolor: liveStudioTokens.surfaceBg,
+        color: liveStudioTokens.textPrimary,
         overflow: 'hidden',
       }}
     >
@@ -171,9 +173,8 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
         sx={{
           px: { xs: 1.5, md: 2 },
           py: { xs: 1, md: 1.5 },
-          borderBottom: '1px solid',
-          borderColor: 'divider',
-          bgcolor: 'background.paper',
+          borderBottom: `1px solid ${liveStudioTokens.border}`,
+          bgcolor: liveStudioTokens.surfaceBg,
           flexShrink: 0,
         }}
       >
@@ -187,9 +188,17 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
           }}
         >
           <Box sx={{ minWidth: 0, flex: 1 }}>
-            <Stack direction="row" spacing={0.6} sx={{ alignItems: 'center', minWidth: 0 }}>
+            <Stack
+              direction="row"
+              spacing={0.65}
+              sx={{ alignItems: 'center', minWidth: 0 }}
+            >
               <ChatBubbleOutlineRoundedIcon
-                sx={{ fontSize: 18, color: 'primary.main', flexShrink: 0 }}
+                sx={{
+                  fontSize: 18,
+                  color: liveStudioTokens.primaryText,
+                  flexShrink: 0,
+                }}
               />
               <Typography
                 variant="subtitle1"
@@ -197,34 +206,57 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
                 title="Bình luận trực tiếp"
                 sx={{
                   fontWeight: 700,
-                  color: 'text.primary',
+                  color: liveStudioTokens.textPrimary,
                   fontSize: { xs: '0.9rem', sm: '1rem' },
                 }}
               >
                 Bình luận trực tiếp
               </Typography>
             </Stack>
-            <Typography
-              variant="caption"
-              noWrap
-              sx={{ color: 'text.secondary', display: 'block', mt: 0.15 }}
+            <Stack
+              direction="row"
+              spacing={0.6}
+              sx={{ alignItems: 'center', mt: 0.15, minWidth: 0 }}
             >
-              {activeStream
-                ? `${activeStream.seller.name} · ${connected ? 'Đã kết nối' : 'Đang kết nối...'}`
-                : loading
-                  ? 'Đang tải livestream...'
-                  : shopName
-                    ? `${shopName} · Hiện đang OFFLINE`
-                    : 'Hiện chưa có shop phát sóng'}
-            </Typography>
+              {activeStream && (
+                <Box
+                  component="span"
+                  sx={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: '50%',
+                    flexShrink: 0,
+                    bgcolor: connected
+                      ? liveStudioTokens.orderEmerald
+                      : liveStudioTokens.spotlightAccent,
+                  }}
+                />
+              )}
+              <Typography
+                variant="caption"
+                noWrap
+                sx={{ color: liveStudioTokens.textSecondary, display: 'block' }}
+              >
+                {activeStream
+                  ? `${activeStream.seller.name} · ${connected ? 'Đã kết nối' : 'Đang kết nối...'}`
+                  : loading
+                    ? 'Đang tải livestream...'
+                    : shopName
+                      ? `${shopName} · Hiện đang OFFLINE`
+                      : 'Hiện chưa có shop phát sóng'}
+              </Typography>
+            </Stack>
           </Box>
 
-          <Stack direction="row" spacing={0.75} sx={{ flexShrink: 0, alignItems: 'center' }}>
+          <Stack
+            direction="row"
+            spacing={0.75}
+            sx={{ flexShrink: 0, alignItems: 'center' }}
+          >
             {onOpenCatalog && Boolean(activeStream) && (
               <Tooltip title="Danh sách sản phẩm mở bán">
                 <Button
                   variant="outlined"
-                  color="primary"
                   size="small"
                   startIcon={<ShoppingBagOutlinedIcon sx={{ fontSize: 16 }} />}
                   onClick={onOpenCatalog}
@@ -236,12 +268,25 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
                     fontSize: '0.75rem',
                     fontWeight: 700,
                     whiteSpace: 'nowrap',
+                    bgcolor: liveStudioTokens.surfaceElevated,
+                    borderColor: liveStudioTokens.borderStrong,
+                    color: liveStudioTokens.textPrimary,
+                    '&:hover': {
+                      bgcolor: liveStudioTokens.surfaceHover,
+                      borderColor: liveStudioTokens.textSecondary,
+                    },
                   }}
                 >
-                  <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+                  <Box
+                    component="span"
+                    sx={{ display: { xs: 'none', sm: 'inline' } }}
+                  >
                     Sản phẩm{showCountBadge ? ` (${productCount})` : ''}
                   </Box>
-                  <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>
+                  <Box
+                    component="span"
+                    sx={{ display: { xs: 'inline', sm: 'none' } }}
+                  >
                     SP{showCountBadge ? ` (${productCount})` : ''}
                   </Box>
                 </Button>
@@ -250,7 +295,6 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
 
             <Button
               variant="outlined"
-              color="primary"
               size="small"
               startIcon={<ForumOutlinedIcon sx={{ fontSize: 16 }} />}
               disabled={!activeStream && !canConsult}
@@ -263,12 +307,17 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
                 fontSize: '0.75rem',
                 fontWeight: 700,
                 whiteSpace: 'nowrap',
-                bgcolor: surfaceTokens.primarySoft,
-                borderColor: surfaceTokens.primaryBorder,
-                color: 'primary.main',
+                bgcolor: liveStudioTokens.primarySoft,
+                borderColor: liveStudioTokens.primaryBorder,
+                color: liveStudioTokens.primaryText,
                 '&:hover': {
-                  bgcolor: surfaceTokens.primaryBorder,
-                  borderColor: 'primary.dark',
+                  bgcolor: 'rgba(59, 130, 246, 0.28)',
+                  borderColor: liveStudioTokens.primaryText,
+                },
+                '&.Mui-disabled': {
+                  bgcolor: 'rgba(148, 163, 184, 0.08)',
+                  borderColor: liveStudioTokens.border,
+                  color: liveStudioTokens.textMuted,
                 },
               }}
             >
@@ -283,19 +332,32 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
             px: 1.15,
             py: 0.55,
             borderRadius: 1.5,
-            bgcolor: surfaceTokens.pageBg,
-            border: '1px solid',
-            borderColor: 'divider',
+            bgcolor: liveStudioTokens.stageBg,
+            border: `1px solid ${liveStudioTokens.border}`,
             display: 'flex',
             alignItems: 'center',
             gap: 0.75,
           }}
         >
           <ShoppingBagOutlinedIcon
-            sx={{ fontSize: 15, color: 'success.main', flexShrink: 0 }}
+            sx={{
+              fontSize: 15,
+              color: liveStudioTokens.orderEmerald,
+              flexShrink: 0,
+            }}
           />
-          <Typography variant="caption" color="text.secondary">
-            Chốt đơn nhanh: gõ <strong>Mã SKU + SĐT</strong> (VD: SP01 0912345678)
+          <Typography
+            variant="caption"
+            sx={{ color: liveStudioTokens.textSecondary }}
+          >
+            Chốt đơn nhanh: gõ{' '}
+            <Box
+              component="strong"
+              sx={{ color: liveStudioTokens.textPrimary, fontWeight: 700 }}
+            >
+              Mã SKU + SĐT
+            </Box>{' '}
+            (VD: SP01 0912345678)
           </Typography>
         </Box>
       </Box>
@@ -303,9 +365,22 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
       {error && (
         <Alert
           severity="error"
-          sx={{ borderRadius: 0, py: 0.5, flexShrink: 0 }}
+          sx={{
+            borderRadius: 0,
+            py: 0.5,
+            flexShrink: 0,
+            bgcolor: liveStudioTokens.liveCrimsonSoft,
+            color: '#FECDD3',
+            borderBottom: `1px solid ${liveStudioTokens.liveCrimsonBorder}`,
+            '& .MuiAlert-icon': { color: '#FB7185' },
+          }}
           action={
-            <Button color="inherit" size="small" onClick={handleReconnect}>
+            <Button
+              color="inherit"
+              size="small"
+              onClick={handleReconnect}
+              sx={{ fontWeight: 700 }}
+            >
               Thử lại
             </Button>
           }
@@ -334,7 +409,9 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
             px: { xs: 1.5, md: 2 },
             pb: 1,
             overflowY: 'auto',
-            bgcolor: surfaceTokens.pageBg,
+            bgcolor: liveStudioTokens.stageBg,
+            scrollbarWidth: 'thin',
+            scrollbarColor: `${liveStudioTokens.borderStrong} transparent`,
             display: 'flex',
             flexDirection: 'column',
             gap: 1.25,
@@ -343,9 +420,17 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
           {comments.length === 0 && (
             <Stack
               spacing={1.25}
-              sx={{ my: 'auto', px: 2, alignItems: 'center', textAlign: 'center' }}
+              sx={{
+                my: 'auto',
+                px: 2,
+                alignItems: 'center',
+                textAlign: 'center',
+              }}
             >
-              <Typography variant="body2" color="text.secondary">
+              <Typography
+                variant="body2"
+                sx={{ color: liveStudioTokens.textSecondary }}
+              >
                 {activeStream && connected
                   ? 'Hãy gửi bình luận để trò chuyện hoặc chốt đơn trực tiếp.'
                   : activeStream
@@ -355,12 +440,21 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
               {(!activeStream || !connected) && (
                 <Button
                   variant="outlined"
-                  color="primary"
                   size="small"
                   startIcon={<RefreshRoundedIcon fontSize="small" />}
                   disabled={loading}
                   onClick={handleReconnect}
-                  sx={{ fontWeight: 700, borderRadius: 2 }}
+                  sx={{
+                    fontWeight: 700,
+                    borderRadius: 2,
+                    bgcolor: liveStudioTokens.primarySoft,
+                    borderColor: liveStudioTokens.primaryBorder,
+                    color: liveStudioTokens.primaryText,
+                    '&:hover': {
+                      bgcolor: 'rgba(59, 130, 246, 0.28)',
+                      borderColor: liveStudioTokens.primaryText,
+                    },
+                  }}
                 >
                   Làm mới / Kết nối lại
                 </Button>
@@ -393,12 +487,19 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
                 <Avatar
                   sx={{
                     bgcolor: isSuccessfulOrder
-                      ? 'success.main'
+                      ? '#059669'
                       : isFailedOrder
-                        ? 'error.main'
+                        ? liveStudioTokens.liveCrimson
                         : isSeller
-                          ? 'warning.main'
-                          : '#475569',
+                          ? liveStudioTokens.spotlightCta
+                          : isSelf
+                            ? '#2563EB'
+                            : liveStudioTokens.surfaceHover,
+                    color: '#FFFFFF',
+                    border:
+                      !isSuccessfulOrder && !isFailedOrder && !isSeller && !isSelf
+                        ? `1px solid ${liveStudioTokens.borderStrong}`
+                        : 'none',
                     width: 32,
                     height: 32,
                     fontSize: '0.85rem',
@@ -416,23 +517,23 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
                     maxWidth: '80%',
                     minWidth: 0,
                     bgcolor: isSuccessfulOrder
-                      ? surfaceTokens.successSoft
+                      ? liveStudioTokens.orderEmeraldSoft
                       : isFailedOrder
-                        ? surfaceTokens.liveRedSoft
+                        ? liveStudioTokens.liveCrimsonSoft
                         : isSeller
-                          ? surfaceTokens.systemSoft
+                          ? liveStudioTokens.spotlightSoft
                           : isSelf
-                            ? surfaceTokens.primarySoft
-                            : 'background.paper',
+                            ? liveStudioTokens.primarySoft
+                            : liveStudioTokens.surfaceElevated,
                     borderColor: isSuccessfulOrder
-                      ? surfaceTokens.successBorder
+                      ? liveStudioTokens.orderEmeraldBorder
                       : isFailedOrder
-                        ? surfaceTokens.liveRedBorder
+                        ? liveStudioTokens.liveCrimsonBorder
                         : isSeller
-                          ? '#FDE68A'
+                          ? liveStudioTokens.spotlightBorder
                           : isSelf
-                            ? surfaceTokens.primaryBorder
-                            : 'divider',
+                            ? liveStudioTokens.primaryBorder
+                            : liveStudioTokens.border,
                     borderRadius: 2.5,
                   }}
                 >
@@ -456,12 +557,14 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
                         sx={{
                           fontWeight: 700,
                           color: isSuccessfulOrder
-                            ? surfaceTokens.successText
+                            ? liveStudioTokens.orderEmeraldText
                             : isFailedOrder
-                              ? surfaceTokens.liveRedText
+                              ? '#FDA4AF'
                               : isSeller
-                                ? surfaceTokens.warningText
-                                : 'text.secondary',
+                                ? liveStudioTokens.spotlightText
+                                : isSelf
+                                  ? liveStudioTokens.primaryText
+                                  : liveStudioTokens.textSecondary,
                         }}
                       >
                         {comment.buyerName}
@@ -474,9 +577,9 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
                             height: 19,
                             fontSize: '0.68rem',
                             fontWeight: 700,
-                            bgcolor: surfaceTokens.warningSoft,
-                            color: surfaceTokens.warningText,
-                            border: '1px solid #FDE68A',
+                            bgcolor: 'rgba(249, 115, 22, 0.24)',
+                            color: liveStudioTokens.spotlightText,
+                            border: `1px solid ${liveStudioTokens.spotlightBorder}`,
                             '& .MuiChip-label': { px: 0.75 },
                           }}
                         />
@@ -488,8 +591,11 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
                           sx={{
                             height: 20,
                             fontSize: '0.72rem',
-                            bgcolor: surfaceTokens.successBubble,
-                            color: surfaceTokens.successText,
+                            fontWeight: 700,
+                            bgcolor: 'rgba(16, 185, 129, 0.24)',
+                            color: liveStudioTokens.orderEmeraldText,
+                            border: `1px solid ${liveStudioTokens.orderEmeraldBorder}`,
+                            '& .MuiChip-label': { px: 0.75 },
                           }}
                         />
                       )}
@@ -500,9 +606,11 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
                           sx={{
                             height: 20,
                             fontSize: '0.72rem',
-                            bgcolor: surfaceTokens.liveRedSoft,
-                            color: surfaceTokens.liveRedText,
-                            border: `1px solid ${surfaceTokens.liveRedBorder}`,
+                            fontWeight: 700,
+                            bgcolor: 'rgba(225, 29, 72, 0.24)',
+                            color: '#FECDD3',
+                            border: `1px solid ${liveStudioTokens.liveCrimsonBorder}`,
+                            '& .MuiChip-label': { px: 0.75 },
                           }}
                         />
                       )}
@@ -512,7 +620,7 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
                       <Typography
                         variant="caption"
                         sx={{
-                          color: surfaceTokens.textMuted,
+                          color: liveStudioTokens.textMuted,
                           fontSize: '0.68rem',
                           fontVariantNumeric: 'tabular-nums',
                           flexShrink: 0,
@@ -526,7 +634,7 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
                   <Typography
                     variant="body2"
                     sx={{
-                      color: 'text.primary',
+                      color: liveStudioTokens.textPrimary,
                       whiteSpace: 'pre-wrap',
                       overflowWrap: 'anywhere',
                     }}
@@ -543,7 +651,6 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
         {newMessagesCount > 0 && (
           <Button
             variant="contained"
-            color="primary"
             size="small"
             onClick={() => scrollToBottom('smooth')}
             sx={{
@@ -559,7 +666,13 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
               fontSize: '0.75rem',
               fontWeight: 700,
               whiteSpace: 'nowrap',
-              boxShadow: '0 6px 16px rgba(29, 78, 216, 0.28)',
+              bgcolor: '#2563EB',
+              color: '#FFFFFF',
+              border: `1px solid ${liveStudioTokens.primaryBorder}`,
+              boxShadow: '0 8px 20px rgba(0, 0, 0, 0.45)',
+              '&:hover': {
+                bgcolor: '#1D4ED8',
+              },
             }}
           >
             Có {newMessagesCount} bình luận mới ↓
@@ -573,8 +686,8 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
           sx={{
             px: 1.5,
             py: 0.65,
-            bgcolor: surfaceTokens.warningSoft,
-            borderTop: '1px solid #FDE68A',
+            bgcolor: liveStudioTokens.spotlightSoft,
+            borderTop: `1px solid ${liveStudioTokens.spotlightBorder}`,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -584,14 +697,13 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
         >
           <Typography
             variant="caption"
-            sx={{ color: surfaceTokens.warningText, fontWeight: 600 }}
+            sx={{ color: liveStudioTokens.spotlightText, fontWeight: 600 }}
           >
             Mất kết nối khung chat trực tiếp.
           </Typography>
           <Button
             size="small"
             variant="outlined"
-            color="warning"
             startIcon={<RefreshRoundedIcon sx={{ fontSize: 15 }} />}
             disabled={loading}
             onClick={handleReconnect}
@@ -602,6 +714,12 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
               fontSize: '0.72rem',
               fontWeight: 700,
               flexShrink: 0,
+              borderColor: liveStudioTokens.spotlightBorder,
+              color: liveStudioTokens.spotlightText,
+              '&:hover': {
+                bgcolor: 'rgba(249, 115, 22, 0.22)',
+                borderColor: liveStudioTokens.spotlightAccent,
+              },
             }}
           >
             Kết nối lại
@@ -613,9 +731,8 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
       <Box
         sx={{
           p: { xs: 1, md: 1.5 },
-          bgcolor: 'background.paper',
-          borderTop: '1px solid',
-          borderColor: 'divider',
+          bgcolor: liveStudioTokens.surfaceBg,
+          borderTop: `1px solid ${liveStudioTokens.border}`,
           display: 'flex',
           alignItems: 'center',
           gap: 1,
@@ -634,23 +751,57 @@ export const LiveCommentPanel: React.FC<LiveCommentPanelProps> = ({
             if (event.key === 'Enter') onSend();
           }}
           disabled={!connected}
+          sx={{
+            '& .MuiOutlinedInput-root': {
+              bgcolor: liveStudioTokens.inputBg,
+              color: liveStudioTokens.textPrimary,
+              borderRadius: 2.5,
+              '& fieldset': {
+                borderColor: liveStudioTokens.border,
+              },
+              '&:hover fieldset': {
+                borderColor: liveStudioTokens.borderStrong,
+              },
+              '&.Mui-focused fieldset': {
+                borderColor: liveStudioTokens.spotlightAccent,
+                borderWidth: 1.5,
+              },
+              '&.Mui-disabled': {
+                bgcolor: 'rgba(14, 22, 38, 0.6)',
+                color: liveStudioTokens.textMuted,
+                '& fieldset': {
+                  borderColor: liveStudioTokens.border,
+                },
+              },
+            },
+            '& .MuiInputBase-input': {
+              color: liveStudioTokens.textPrimary,
+              '&::placeholder': {
+                color: liveStudioTokens.textSecondary,
+                opacity: 1,
+              },
+              '&.Mui-disabled': {
+                WebkitTextFillColor: liveStudioTokens.textMuted,
+              },
+            },
+          }}
         />
         <IconButton
-          color="primary"
           aria-label="Gửi bình luận"
           onClick={onSend}
-          disabled={!inputText.trim() || !connected}
+          disabled={!canSend}
           sx={{
-            bgcolor:
-              inputText.trim() && connected
-                ? 'primary.main'
-                : surfaceTokens.mutedBg,
-            color:
-              inputText.trim() && connected
-                ? 'primary.contrastText'
-                : 'text.disabled',
+            bgcolor: canSend ? '#2563EB' : liveStudioTokens.surfaceElevated,
+            color: canSend ? '#FFFFFF' : liveStudioTokens.textMuted,
+            border: `1px solid ${
+              canSend ? liveStudioTokens.primaryBorder : liveStudioTokens.border
+            }`,
             '&:hover': {
-              bgcolor: 'primary.dark',
+              bgcolor: '#1D4ED8',
+            },
+            '&.Mui-disabled': {
+              bgcolor: liveStudioTokens.surfaceElevated,
+              color: liveStudioTokens.textMuted,
             },
           }}
         >

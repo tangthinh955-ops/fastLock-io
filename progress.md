@@ -1,5 +1,25 @@
 # TIẾN ĐỘ DỰ ÁN: LIVEORDER CHỐT ĐƠN ENGINE
 
+## Cập nhật 01/12/2026 (tiếp) — Sân khấu Livestream Độc bản “Midnight Slate & Warm Coral Studio” + Ghim Sản phẩm Realtime (`feat/livestream-spotlight-studio`)
+
+- ✅ **Hoàn thành** thiết kế lại 2 màn hình **Buyer Livestream** và **Seller LiveStudio** theo bản sắc riêng **Midnight Slate & Warm Coral Studio** (tách nhánh riêng từ `feat/seller-revenue-analytics` để giữ nguyên bản cũ phòng hoàn tác) kèm tính năng **📌 Ghim sản phẩm đang giới thiệu (Spotlight Pin)** realtime qua Socket.io, không sửa Prisma schema và không cài thêm thư viện:
+  - **Backend (`apps/backend`):**
+    - [livestream.gateway.ts](apps/backend/src/modules/livestream/livestream.gateway.ts) & [livestream.gateway.spec.ts](apps/backend/src/modules/livestream/livestream.gateway.spec.ts): thêm `roomPinnedProducts` in-memory, sự kiện `@SubscribeMessage('pin_product')` (xác thực `SELLER` đúng chủ phiên Live `LIVE` & chủ sản phẩm, hỗ trợ bỏ ghim), phát `pinned_product_changed` realtime tới toàn phòng, gửi kèm `pinnedProduct` trong `room_joined` cho người xem vào sau, tự dọn khi `notifyStreamEnded`, cùng 4 unit tests mới.
+  - **Frontend — Hệ màu & Buyer Spotlight Stage (`apps/frontend`):**
+    - [theme.ts](apps/frontend/src/theme.ts): bổ sung bộ token `liveStudioTokens` (Deep Slate `#0B1220`, Elevated Slate `#111A2E`/`#17233B`, Crimson `#E11D48` cho `LIVE`, Warm Coral `#F97316`/`#EA580C` đạt chuẩn WCAG AA cho Spotlight Pin & Chủ Shop, Emerald `#10B981` cho đơn chốt).
+    - [LiveSpotlightCard.tsx](apps/frontend/src/components/viewer/LiveSpotlightCard.tsx): thẻ kính mờ **“ĐANG GIỚI THIỆU”** nổi góc dưới trái video (ảnh 3D, SKU, giá, tồn kho realtime, nút **Chốt ngay** 1 chạm, có thể thu gọn thành pill nhỏ và tự mở lại khi Seller ghim sản phẩm mới).
+    - [useViewerLivestream.ts](apps/frontend/src/hooks/useViewerLivestream.ts), [ViewerPage.tsx](apps/frontend/src/pages/viewer/ViewerPage.tsx), [LiveVideoPlayer.tsx](apps/frontend/src/components/viewer/LiveVideoPlayer.tsx), [LivePinnedProductStrip.tsx](apps/frontend/src/components/viewer/LivePinnedProductStrip.tsx) & [LiveCommentPanel.tsx](apps/frontend/src/components/viewer/LiveCommentPanel.tsx): chuyển riêng tab Phòng Live sang sân khấu Midnight Slate liền mạch (giữ nguyên Light Mode cho Storefront & Shop Directory), gắn `LiveSpotlightCard` trực tiếp trên video và đồng bộ tồn kho realtime theo `stockVersion`, đẩy sản phẩm đang ghim lên đầu `LivePinnedProductStrip` với viền nhấn Coral, đồng bộ bảng màu Slate dịu mắt cho khung bình luận.
+  - **Frontend — Seller Broadcast Cockpit 2 cột (`apps/frontend`):**
+    - [LiveStudio.tsx](apps/frontend/src/pages/seller/LiveStudio.tsx), [StreamControlHeader.tsx](apps/frontend/src/components/stream/StreamControlHeader.tsx), [WebCamPlayer.tsx](apps/frontend/src/components/stream/WebCamPlayer.tsx), [LiveInventoryList.tsx](apps/frontend/src/components/stream/LiveInventoryList.tsx), [LiveChatSidebar.tsx](apps/frontend/src/components/stream/LiveChatSidebar.tsx) & [RecentOrdersList.tsx](apps/frontend/src/components/stream/RecentOrdersList.tsx): chuyển sang bố cục **Cockpit 2 cột bất đối xứng** (trái ~62%: Camera rộng + Kệ sản phẩm có nút **📌 Ghim / Đang ghim**; phải ~38%: Khung 2 Tab **Bình luận Live | Đơn chốt** kèm badge đơn mới), thanh điều khiển Command Strip 1 dòng chứa **3 mini-KPI realtime (Người xem · Đơn chốt · Doanh thu phiên)** và pill `"Đang ghim: SKU"` ngay trên góc camera.
+- ✅ **Kiểm chứng tổng thể (`feat/livestream-spotlight-studio`):**
+  - `npm test -w apps/backend -- --runInBand`: **17/17 suites PASS, 202/202 tests PASS** (`livestream.gateway.spec.ts` gồm 4 test mới cho `pin_product`, `exit 0`).
+  - `npm run build:backend` (`nest build`): **PASS** (`exit 0`).
+  - `npm run lint -w apps/frontend` (`oxlint`): **0 errors** trên 78 files (0 warning mới, `exit 0`).
+  - `npm run build:frontend` (`tsc -b && vite build`, `8.24s`): **PASS** (`exit 0`).
+  - `git diff --check`: **PASS** (`exit 0`).
+
+---
+
 ## Cập nhật 01/12/2026 (tiếp) — Phân hệ Quản lý Doanh thu & Báo cáo ERP cho Seller (`feat/seller-revenue-analytics`)
 
 - ✅ **Hoàn thành** phân hệ **Quản lý Doanh thu & Báo cáo ERP** (Tab thứ 3 **“Doanh thu & Báo cáo”** trên `SellerDashboard`) sử dụng 100% dữ liệu thật từ PostgreSQL theo múi giờ `Asia/Ho_Chi_Minh`, không cài thêm thư viện ngoài và không sửa Prisma schema:

@@ -1,20 +1,20 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-    Paper,
-    Typography,
-    Stack,
     Avatar,
     Box,
-    Chip,
     Button,
-    TextField,
+    Chip,
     IconButton,
+    Paper,
+    Stack,
+    TextField,
+    Typography,
 } from '@mui/material';
 import PersonOutlined from '@mui/icons-material/PersonOutlined';
 import ChatBubbleOutlined from '@mui/icons-material/ChatBubbleOutlined';
 import SendRounded from '@mui/icons-material/SendRounded';
 import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRounded';
-import { surfaceTokens } from '../../theme';
+import { liveStudioTokens } from '../../theme';
 import { formatTimeHHMM } from '../../utils/liveFormatters';
 
 export interface CommentItem {
@@ -34,6 +34,8 @@ type ChatFilter = 'all' | 'orders' | 'out_of_stock';
 interface LiveChatSidebarProps {
     comments: CommentItem[];
     connected?: boolean;
+    embedded?: boolean;
+    isVisible?: boolean;
     onSendComment?: (text: string) => void;
 }
 
@@ -46,6 +48,8 @@ const isOrderSuccessComment = (comment: CommentItem) =>
 export const LiveChatSidebar: React.FC<LiveChatSidebarProps> = ({
     comments,
     connected = false,
+    embedded = false,
+    isVisible = true,
     onSendComment,
 }) => {
     const [filter, setFilter] = useState<ChatFilter>('all');
@@ -77,7 +81,7 @@ export const LiveChatSidebar: React.FC<LiveChatSidebarProps> = ({
 
     const handleScroll = () => {
         const el = scrollContainerRef.current;
-        if (!el) return;
+        if (!el || el.clientHeight === 0) return;
         const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
         const nearBottom = distanceFromBottom <= 48;
         isNearBottomRef.current = nearBottom;
@@ -85,6 +89,15 @@ export const LiveChatSidebar: React.FC<LiveChatSidebarProps> = ({
             setUnreadCount(0);
         }
     };
+
+    useEffect(() => {
+        if (isVisible && isNearBottomRef.current) {
+            const el = scrollContainerRef.current;
+            if (el) {
+                el.scrollTo({ top: el.scrollHeight, behavior: 'auto' });
+            }
+        }
+    }, [isVisible]);
 
     useEffect(() => {
         const lastCommentId = filteredComments[filteredComments.length - 1]?.id ?? null;
@@ -129,7 +142,7 @@ export const LiveChatSidebar: React.FC<LiveChatSidebarProps> = ({
 
         if (isNearBottomRef.current) {
             const el = scrollContainerRef.current;
-            if (el) {
+            if (el && el.clientHeight > 0) {
                 el.scrollTo({ top: el.scrollHeight, behavior: 'auto' });
             }
         } else if (added > 0) {
@@ -148,62 +161,139 @@ export const LiveChatSidebar: React.FC<LiveChatSidebarProps> = ({
 
     return (
         <Paper
-            variant="outlined"
             sx={{
-                height: { xs: 420, lg: '100%' },
-                maxHeight: { xs: 460, lg: 640 },
-                minHeight: { lg: 460 },
+                height: embedded ? '100%' : { xs: 420, lg: '100%' },
+                maxHeight: embedded ? 'none' : { xs: 460, lg: 640 },
+                minHeight: embedded ? 0 : { lg: 460 },
+                flex: embedded ? 1 : undefined,
                 display: 'flex',
                 flexDirection: 'column',
-                bgcolor: 'background.paper',
-                borderRadius: 3,
+                bgcolor: embedded ? 'transparent' : liveStudioTokens.surfaceBg,
+                border: embedded ? 'none' : `1px solid ${liveStudioTokens.border}`,
+                borderRadius: embedded ? 0 : 3,
                 overflow: 'hidden',
+                color: liveStudioTokens.textPrimary,
             }}
         >
+            {/* Header (standalone) + Filter Chips */}
             <Stack
                 spacing={1}
                 sx={{
-                    px: 2,
-                    py: 1.5,
-                    borderBottom: 1,
-                    borderColor: 'divider',
+                    px: 1.75,
+                    py: embedded ? 1.15 : 1.5,
+                    borderBottom: `1px solid ${liveStudioTokens.border}`,
                 }}
             >
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                    <ChatBubbleOutlined fontSize="small" color="primary" />
-                    <Typography variant="subtitle1" sx={{ fontWeight: 700, color: 'text.primary' }}>
-                        Bình luận trực tiếp ({comments.length})
-                    </Typography>
-                </Stack>
+                {!embedded && (
+                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                        <ChatBubbleOutlined
+                            fontSize="small"
+                            sx={{ color: liveStudioTokens.spotlightAccent }}
+                        />
+                        <Typography
+                            variant="subtitle1"
+                            sx={{ fontWeight: 700, color: liveStudioTokens.textPrimary }}
+                        >
+                            Bình luận trực tiếp ({comments.length})
+                        </Typography>
+                    </Stack>
+                )}
 
                 <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap' }}>
                     <Chip
                         label="Tất cả"
                         size="small"
                         clickable
-                        color={filter === 'all' ? 'primary' : 'default'}
-                        variant={filter === 'all' ? 'filled' : 'outlined'}
                         onClick={() => setFilter('all')}
+                        sx={{
+                            height: 28,
+                            fontSize: '0.75rem',
+                            fontWeight: 700,
+                            bgcolor:
+                                filter === 'all'
+                                    ? liveStudioTokens.primarySoft
+                                    : liveStudioTokens.surfaceElevated,
+                            color:
+                                filter === 'all'
+                                    ? liveStudioTokens.primaryText
+                                    : liveStudioTokens.textSecondary,
+                            border: `1px solid ${
+                                filter === 'all'
+                                    ? liveStudioTokens.primaryBorder
+                                    : liveStudioTokens.border
+                            }`,
+                            '&:hover': {
+                                bgcolor:
+                                    filter === 'all'
+                                        ? 'rgba(59, 130, 246, 0.25)'
+                                        : liveStudioTokens.surfaceHover,
+                            },
+                        }}
                     />
                     <Chip
                         label="Chốt đơn"
                         size="small"
                         clickable
-                        color={filter === 'orders' ? 'success' : 'default'}
-                        variant={filter === 'orders' ? 'filled' : 'outlined'}
                         onClick={() => setFilter('orders')}
+                        sx={{
+                            height: 28,
+                            fontSize: '0.75rem',
+                            fontWeight: 700,
+                            bgcolor:
+                                filter === 'orders'
+                                    ? liveStudioTokens.orderEmeraldSoft
+                                    : liveStudioTokens.surfaceElevated,
+                            color:
+                                filter === 'orders'
+                                    ? liveStudioTokens.orderEmeraldText
+                                    : liveStudioTokens.textSecondary,
+                            border: `1px solid ${
+                                filter === 'orders'
+                                    ? liveStudioTokens.orderEmeraldBorder
+                                    : liveStudioTokens.border
+                            }`,
+                            '&:hover': {
+                                bgcolor:
+                                    filter === 'orders'
+                                        ? 'rgba(16, 185, 129, 0.24)'
+                                        : liveStudioTokens.surfaceHover,
+                            },
+                        }}
                     />
                     <Chip
                         label="Hết hàng"
                         size="small"
                         clickable
-                        color={filter === 'out_of_stock' ? 'error' : 'default'}
-                        variant={filter === 'out_of_stock' ? 'filled' : 'outlined'}
                         onClick={() => setFilter('out_of_stock')}
+                        sx={{
+                            height: 28,
+                            fontSize: '0.75rem',
+                            fontWeight: 700,
+                            bgcolor:
+                                filter === 'out_of_stock'
+                                    ? liveStudioTokens.liveCrimsonSoft
+                                    : liveStudioTokens.surfaceElevated,
+                            color:
+                                filter === 'out_of_stock'
+                                    ? '#FDA4AF'
+                                    : liveStudioTokens.textSecondary,
+                            border: `1px solid ${
+                                filter === 'out_of_stock'
+                                    ? liveStudioTokens.liveCrimsonBorder
+                                    : liveStudioTokens.border
+                            }`,
+                            '&:hover': {
+                                bgcolor:
+                                    filter === 'out_of_stock'
+                                        ? 'rgba(225, 29, 72, 0.24)'
+                                        : liveStudioTokens.surfaceHover,
+                            },
+                        }}
                     />
                 </Stack>
             </Stack>
 
+            {/* Scrollable Comment Stream */}
             <Box
                 sx={{
                     position: 'relative',
@@ -216,19 +306,35 @@ export const LiveChatSidebar: React.FC<LiveChatSidebarProps> = ({
                 <Box
                     ref={scrollContainerRef}
                     onScroll={handleScroll}
-                    sx={{ flexGrow: 1, overflowY: 'auto', p: 1.5 }}
+                    sx={{
+                        flexGrow: 1,
+                        overflowY: 'auto',
+                        p: 1.5,
+                        scrollbarWidth: 'thin',
+                        scrollbarColor: `${liveStudioTokens.borderStrong} transparent`,
+                    }}
                 >
                     {filteredComments.length === 0 ? (
-                        <Stack spacing={1} sx={{ color: 'text.secondary', py: 6, textAlign: 'center', alignItems: 'center' }}>
-                            <ChatBubbleOutlined sx={{ fontSize: 32, color: 'text.disabled' }} />
-                            <Typography variant="body2">
+                        <Stack
+                            spacing={1}
+                            sx={{
+                                color: liveStudioTokens.textSecondary,
+                                py: 6,
+                                textAlign: 'center',
+                                alignItems: 'center',
+                            }}
+                        >
+                            <ChatBubbleOutlined
+                                sx={{ fontSize: 32, color: liveStudioTokens.textMuted }}
+                            />
+                            <Typography variant="body2" sx={{ color: liveStudioTokens.textSecondary }}>
                                 {comments.length === 0
                                     ? 'Chưa có bình luận nào...'
                                     : 'Không có bình luận nào thuộc bộ lọc này.'}
                             </Typography>
                         </Stack>
                     ) : (
-                        <Stack spacing={1.25}>
+                        <Stack spacing={1.1}>
                             {filteredComments.map((c) => {
                                 const isFailedOrder = isFailedOrderComment(c);
                                 const isOrderSuccess = isOrderSuccessComment(c);
@@ -239,42 +345,50 @@ export const LiveChatSidebar: React.FC<LiveChatSidebarProps> = ({
                                     <Box
                                         key={c.id}
                                         sx={{
-                                            p: 1.5,
-                                            borderRadius: 2,
+                                            p: 1.35,
+                                            borderRadius: 2.25,
                                             bgcolor: isOrderSuccess
-                                                ? surfaceTokens.successSoft
+                                                ? liveStudioTokens.orderEmeraldSoft
                                                 : isFailedOrder
-                                                    ? surfaceTokens.liveRedSoft
+                                                    ? liveStudioTokens.liveCrimsonSoft
                                                     : isSeller
-                                                        ? surfaceTokens.systemSoft
-                                                        : 'background.default',
-                                            border: '1px solid',
-                                            borderColor: isOrderSuccess
-                                                ? surfaceTokens.successBorder
-                                                : isFailedOrder
-                                                    ? surfaceTokens.liveRedBorder
-                                                    : isSeller
-                                                        ? surfaceTokens.warningSoft
-                                                        : 'divider',
+                                                        ? liveStudioTokens.spotlightSoft
+                                                        : liveStudioTokens.surfaceElevated,
+                                            border: `1px solid ${
+                                                isOrderSuccess
+                                                    ? liveStudioTokens.orderEmeraldBorder
+                                                    : isFailedOrder
+                                                        ? liveStudioTokens.liveCrimsonBorder
+                                                        : isSeller
+                                                            ? liveStudioTokens.spotlightBorder
+                                                            : liveStudioTokens.border
+                                            }`,
                                         }}
                                     >
-                                        <Stack direction="row" spacing={1.25} sx={{ alignItems: 'flex-start' }}>
+                                        <Stack
+                                            direction="row"
+                                            spacing={1.15}
+                                            sx={{ alignItems: 'flex-start' }}
+                                        >
                                             <Avatar
                                                 sx={{
-                                                    width: 32,
-                                                    height: 32,
+                                                    width: 30,
+                                                    height: 30,
                                                     bgcolor: isOrderSuccess
-                                                        ? 'success.main'
+                                                        ? liveStudioTokens.orderEmerald
                                                         : isFailedOrder
-                                                            ? 'error.main'
+                                                            ? liveStudioTokens.liveCrimson
                                                             : isSeller
-                                                                ? 'warning.main'
-                                                                : 'primary.main',
+                                                                ? liveStudioTokens.spotlightCta
+                                                                : liveStudioTokens.surfaceHover,
+                                                    color: '#FFFFFF',
+                                                    border: `1px solid ${liveStudioTokens.borderStrong}`,
                                                     flexShrink: 0,
                                                 }}
                                             >
-                                                <PersonOutlined fontSize="small" />
+                                                <PersonOutlined sx={{ fontSize: 17 }} />
                                             </Avatar>
+
                                             <Box sx={{ minWidth: 0, flex: 1 }}>
                                                 <Stack
                                                     direction="row"
@@ -286,39 +400,69 @@ export const LiveChatSidebar: React.FC<LiveChatSidebarProps> = ({
                                                 >
                                                     <Stack
                                                         direction="row"
-                                                        spacing={0.75}
+                                                        spacing={0.65}
                                                         useFlexGap
-                                                        sx={{ alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}
+                                                        sx={{
+                                                            alignItems: 'center',
+                                                            flexWrap: 'wrap',
+                                                            minWidth: 0,
+                                                        }}
                                                     >
                                                         <Typography
                                                             variant="subtitle2"
-                                                            sx={{ fontWeight: 700, color: 'text.primary' }}
+                                                            sx={{
+                                                                fontWeight: 700,
+                                                                fontSize: '0.82rem',
+                                                                color: liveStudioTokens.textPrimary,
+                                                            }}
                                                         >
                                                             {c.buyerName}
                                                         </Typography>
+
                                                         {isSeller && (
                                                             <Chip
                                                                 label="Chủ Shop"
-                                                                color="warning"
                                                                 size="small"
-                                                                sx={{ height: 22, fontSize: '0.72rem', fontWeight: 700 }}
+                                                                sx={{
+                                                                    height: 20,
+                                                                    fontSize: '0.68rem',
+                                                                    fontWeight: 800,
+                                                                    bgcolor:
+                                                                        liveStudioTokens.spotlightCta,
+                                                                    color: '#FFFFFF',
+                                                                }}
                                                             />
                                                         )}
+
                                                         {isOrderSuccess && c.sku && (
                                                             <Chip
                                                                 label={`SKU: ${c.sku}`}
-                                                                color="success"
                                                                 size="small"
-                                                                sx={{ height: 22, fontSize: '0.75rem', fontWeight: 700 }}
+                                                                sx={{
+                                                                    height: 20,
+                                                                    fontSize: '0.7rem',
+                                                                    fontWeight: 700,
+                                                                    bgcolor:
+                                                                        'rgba(16, 185, 129, 0.22)',
+                                                                    color: liveStudioTokens.orderEmeraldText,
+                                                                    border: `1px solid ${liveStudioTokens.orderEmeraldBorder}`,
+                                                                }}
                                                             />
                                                         )}
+
                                                         {isFailedOrder && c.sku && (
                                                             <Chip
                                                                 label={`Hết hàng: ${c.sku}`}
-                                                                color="error"
-                                                                variant="outlined"
                                                                 size="small"
-                                                                sx={{ height: 22, fontSize: '0.75rem', fontWeight: 700 }}
+                                                                sx={{
+                                                                    height: 20,
+                                                                    fontSize: '0.7rem',
+                                                                    fontWeight: 700,
+                                                                    bgcolor:
+                                                                        'rgba(225, 29, 72, 0.22)',
+                                                                    color: '#FDA4AF',
+                                                                    border: `1px solid ${liveStudioTokens.liveCrimsonBorder}`,
+                                                                }}
                                                             />
                                                         )}
                                                     </Stack>
@@ -326,9 +470,9 @@ export const LiveChatSidebar: React.FC<LiveChatSidebarProps> = ({
                                                     {timeLabel && (
                                                         <Typography
                                                             variant="caption"
-                                                            color="text.secondary"
                                                             sx={{
-                                                                fontSize: '0.72rem',
+                                                                color: liveStudioTokens.textSecondary,
+                                                                fontSize: '0.71rem',
                                                                 fontVariantNumeric: 'tabular-nums',
                                                                 flexShrink: 0,
                                                             }}
@@ -342,13 +486,13 @@ export const LiveChatSidebar: React.FC<LiveChatSidebarProps> = ({
                                                     variant="body2"
                                                     sx={{
                                                         color: isOrderSuccess
-                                                            ? surfaceTokens.successText
+                                                            ? liveStudioTokens.orderEmeraldText
                                                             : isFailedOrder
-                                                                ? surfaceTokens.liveRedText
-                                                                : isSeller
-                                                                    ? 'text.primary'
-                                                                    : 'text.secondary',
-                                                        mt: 0.25,
+                                                                ? '#FECDD3'
+                                                                : liveStudioTokens.textPrimary,
+                                                        fontSize: '0.84rem',
+                                                        mt: 0.3,
+                                                        lineHeight: 1.45,
                                                         overflowWrap: 'anywhere',
                                                     }}
                                                 >
@@ -376,7 +520,6 @@ export const LiveChatSidebar: React.FC<LiveChatSidebarProps> = ({
                         <Button
                             size="small"
                             variant="contained"
-                            color="primary"
                             endIcon={<KeyboardArrowDownRounded />}
                             onClick={() => scrollToBottom('smooth')}
                             sx={{
@@ -384,8 +527,13 @@ export const LiveChatSidebar: React.FC<LiveChatSidebarProps> = ({
                                 px: 1.75,
                                 minHeight: 34,
                                 fontWeight: 700,
-                                boxShadow: '0 4px 12px rgba(15, 23, 42, 0.22)',
+                                bgcolor: liveStudioTokens.spotlightCta,
+                                color: '#FFFFFF',
+                                boxShadow: '0 6px 18px rgba(0, 0, 0, 0.4)',
                                 whiteSpace: 'nowrap',
+                                '&:hover': {
+                                    bgcolor: liveStudioTokens.spotlightCtaHover,
+                                },
                             }}
                         >
                             Có {unreadCount} tin mới
@@ -394,15 +542,15 @@ export const LiveChatSidebar: React.FC<LiveChatSidebarProps> = ({
                 )}
             </Box>
 
+            {/* Seller Reply Input Bar */}
             {onSendComment && (
                 <Box
                     component="form"
                     onSubmit={handleSubmitReply}
                     sx={{
                         p: 1.25,
-                        borderTop: 1,
-                        borderColor: 'divider',
-                        bgcolor: 'background.paper',
+                        borderTop: `1px solid ${liveStudioTokens.border}`,
+                        bgcolor: liveStudioTokens.stageBg,
                     }}
                 >
                     <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
@@ -422,6 +570,34 @@ export const LiveChatSidebar: React.FC<LiveChatSidebarProps> = ({
                                     'aria-label': 'Trả lời khách trong phiên Live',
                                 },
                             }}
+                            sx={{
+                                '& .MuiOutlinedInput-root': {
+                                    bgcolor: liveStudioTokens.inputBg,
+                                    color: liveStudioTokens.textPrimary,
+                                    fontSize: '0.85rem',
+                                    '& fieldset': {
+                                        borderColor: liveStudioTokens.border,
+                                    },
+                                    '&:hover fieldset': {
+                                        borderColor: liveStudioTokens.borderStrong,
+                                    },
+                                    '&.Mui-focused fieldset': {
+                                        borderColor: liveStudioTokens.spotlightAccent,
+                                        borderWidth: 1,
+                                    },
+                                    '&.Mui-disabled': {
+                                        bgcolor: liveStudioTokens.inputBg,
+                                        opacity: 0.72,
+                                        '& input': {
+                                            WebkitTextFillColor: liveStudioTokens.textMuted,
+                                        },
+                                    },
+                                    '& input::placeholder': {
+                                        color: liveStudioTokens.textMuted,
+                                        opacity: 1,
+                                    },
+                                },
+                            }}
                         />
                         <IconButton
                             type="submit"
@@ -431,13 +607,15 @@ export const LiveChatSidebar: React.FC<LiveChatSidebarProps> = ({
                                 width: 40,
                                 height: 40,
                                 borderRadius: 2,
-                                bgcolor: 'primary.main',
+                                bgcolor: liveStudioTokens.spotlightCta,
                                 color: '#FFFFFF',
                                 flexShrink: 0,
-                                '&:hover': { bgcolor: 'primary.dark' },
+                                '&:hover': {
+                                    bgcolor: liveStudioTokens.spotlightCtaHover,
+                                },
                                 '&.Mui-disabled': {
-                                    bgcolor: 'action.disabledBackground',
-                                    color: 'action.disabled',
+                                    bgcolor: liveStudioTokens.surfaceElevated,
+                                    color: liveStudioTokens.textMuted,
                                 },
                             }}
                         >

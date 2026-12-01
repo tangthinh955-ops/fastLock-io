@@ -28,6 +28,15 @@ export interface ShopLiveItem {
   kbHighlights?: Array<{ id: string; keyword: string; answer: string }>;
 }
 
+export interface PinnedLiveProduct {
+  id: string;
+  sku: string;
+  name: string;
+  price: number;
+  stock: number;
+  imageUrl: string | null;
+}
+
 export interface LivestreamComment {
   id: string;
   livestreamId?: string;
@@ -101,6 +110,9 @@ export const useViewerLivestream = ({
   const [roomJoined, setRoomJoined] = useState(false);
   const [viewerCount, setViewerCount] = useState(0);
   const [stockVersion, setStockVersion] = useState(0);
+  const [pinnedProduct, setPinnedProduct] = useState<PinnedLiveProduct | null>(
+    null,
+  );
   const [error, setError] = useState('');
   const buyerIdRef = useRef(buyerId);
   buyerIdRef.current = buyerId;
@@ -164,6 +176,7 @@ export const useViewerLivestream = ({
 
     setError('');
     setComments([]);
+    setPinnedProduct(null);
 
     if (!nextSellerId) {
       selectActiveStream(null);
@@ -183,6 +196,7 @@ export const useViewerLivestream = ({
     activeStreamRef.current = activeStream;
     setRoomJoined(false);
     setViewerCount(0);
+    setPinnedProduct(null);
 
     if (!activeStream) return;
 
@@ -219,7 +233,12 @@ export const useViewerLivestream = ({
 
     socket.on(
       'room_joined',
-      (data: { livestreamId?: string; status?: string; viewerCount?: number }) => {
+      (data: {
+        livestreamId?: string;
+        status?: string;
+        viewerCount?: number;
+        pinnedProduct?: PinnedLiveProduct | null;
+      }) => {
         if (
           data.status === 'SUCCESS' &&
           data.livestreamId === activeStreamRef.current?.id
@@ -228,6 +247,19 @@ export const useViewerLivestream = ({
           if (typeof data.viewerCount === 'number') {
             setViewerCount(data.viewerCount);
           }
+          if ('pinnedProduct' in data) {
+            setPinnedProduct(data.pinnedProduct ?? null);
+          }
+        }
+      },
+    );
+
+    socket.on(
+      'pinned_product_changed',
+      (data: { livestreamId?: string; product?: PinnedLiveProduct | null }) => {
+        const activeId = activeStreamRef.current?.id;
+        if (activeId && data.livestreamId === activeId) {
+          setPinnedProduct(data.product ?? null);
         }
       },
     );
@@ -301,6 +333,7 @@ export const useViewerLivestream = ({
 
       setRoomJoined(false);
       setViewerCount(0);
+      setPinnedProduct(null);
       setError('Phiên livestream đã kết thúc.');
       selectActiveStream(null);
     });
@@ -427,6 +460,7 @@ export const useViewerLivestream = ({
     connected: socketConnected && roomJoined,
     viewerCount,
     stockVersion,
+    pinnedProduct,
     error,
     loadActiveStream,
     reconnectSocket,
