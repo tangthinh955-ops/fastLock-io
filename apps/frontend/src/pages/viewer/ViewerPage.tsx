@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
   Button,
@@ -15,7 +15,10 @@ import SwapHorizRoundedIcon from '@mui/icons-material/SwapHorizRounded';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { LiveCommentPanel } from '../../components/viewer/LiveCommentPanel';
 import { LivePinnedProductStrip } from '../../components/viewer/LivePinnedProductStrip';
-import { LiveProductsCatalogModal } from '../../components/viewer/LiveProductsCatalogModal';
+import {
+  LiveProductsCatalogModal,
+  type LiveProductItem,
+} from '../../components/viewer/LiveProductsCatalogModal';
 import { LiveShopChatWidget } from '../../components/viewer/LiveShopChatWidget';
 import { LiveVideoPlayer } from '../../components/viewer/LiveVideoPlayer';
 import { OrderConfirmModal } from '../../components/viewer/OrderConfirmModal';
@@ -27,7 +30,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useLiveKitViewer } from '../../hooks/useLiveKitViewer';
 import { useViewerLivestream } from '../../hooks/useViewerLivestream';
-import { surfaceTokens } from '../../theme';
+import { liveStudioTokens, surfaceTokens } from '../../theme';
 
 const TOP_BAR_BTN_SX = {
   minHeight: { xs: 36, md: 36 },
@@ -71,6 +74,7 @@ export const ViewerPage: React.FC = () => {
   });
   const [inputText, setInputText] = useState('');
   const [catalogOpen, setCatalogOpen] = useState(false);
+  const [liveProducts, setLiveProducts] = useState<LiveProductItem[]>([]);
   const [chatPrefillMessage, setChatPrefillMessage] = useState<string | null>(null);
   const [chatWidgetOpen, setChatWidgetOpen] = useState<boolean>(
     () => searchParams.get('chat') === 'open',
@@ -83,6 +87,7 @@ export const ViewerPage: React.FC = () => {
   useEffect(() => {
     setInputText('');
     setCatalogOpen(false);
+    setLiveProducts([]);
     setChatPrefillMessage(null);
   }, [selectedSellerId]);
 
@@ -138,6 +143,20 @@ export const ViewerPage: React.FC = () => {
     if (livestream.sendComment(text)) setInputText('');
   };
 
+  const effectivePinnedProduct = useMemo(() => {
+    const pinned = livestream.pinnedProduct;
+    if (!pinned) return null;
+    const synced = liveProducts.find((item) => item.id === pinned.id);
+    if (!synced) return pinned;
+    return {
+      ...pinned,
+      stock: synced.stock,
+      price: synced.price,
+      name: synced.name,
+      imageUrl: synced.imageUrl ?? pinned.imageUrl,
+    };
+  }, [livestream.pinnedProduct, liveProducts]);
+
   const otherLiveCount = livestream.shops.filter(
     (shop) => shop.isLive && shop.id !== selectedSellerId,
   ).length;
@@ -168,335 +187,442 @@ export const ViewerPage: React.FC = () => {
     : null;
 
   return (
-    <Container
-      maxWidth="xl"
-      disableGutters
+    <Box
       sx={
         isLiveRoomLayout
           ? {
               flex: 1,
+              width: '100%',
               height: { xs: 'calc(100dvh - 56px)', md: 'calc(100dvh - 64px)' },
               maxHeight: { xs: 'calc(100dvh - 56px)', md: 'calc(100dvh - 64px)' },
               overflow: 'hidden',
-              px: { xs: 0, md: 3 },
-              py: { xs: 0, md: 2.5 },
+              bgcolor: liveStudioTokens.stageBg,
+              color: liveStudioTokens.textPrimary,
               display: 'flex',
               flexDirection: 'column',
             }
           : {
               flex: 1,
-              px: { xs: 2, md: 3 },
-              py: { xs: 2, md: 2.5 },
+              width: '100%',
               display: 'flex',
               flexDirection: 'column',
             }
       }
     >
-      {!selectedSellerId ? (
-        <ShopLiveDirectory
-          shops={livestream.shops}
-          loading={livestream.loading}
-          error={livestream.error}
-          onRefresh={livestream.loadActiveStream}
-          onSelectShop={(id) => setSearchParams({ sellerId: id, tab: 'live' })}
-          onOpenStore={(id) => setSearchParams({ sellerId: id, tab: 'store' })}
-          onOpenConsult={(id) => setSearchParams({ sellerId: id, chat: 'open' })}
-        />
-      ) : (
-        <>
-          {/* Selected Room Top Bar */}
-          <Stack
-            direction="row"
-            spacing={0.75}
-            sx={{
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: { xs: isLiveRoomLayout ? 'nowrap' : 'wrap', md: 'nowrap' },
-              px: isLiveRoomLayout ? { xs: 1, md: 0 } : 0,
-              py: isLiveRoomLayout ? { xs: 0.65, md: 0 } : 0,
-              mb: isLiveRoomLayout ? { xs: 0, md: 1.5 } : 2,
-              bgcolor: isLiveRoomLayout
-                ? { xs: 'background.paper', md: 'transparent' }
-                : 'transparent',
-              borderBottom: isLiveRoomLayout
-                ? { xs: '1px solid', md: 'none' }
-                : 'none',
-              borderColor: 'divider',
-              flexShrink: 0,
-              gap: 0.75,
-              overflowX: isLiveRoomLayout ? { xs: 'auto', md: 'visible' } : 'visible',
-              scrollbarWidth: 'none',
-              '&::-webkit-scrollbar': { display: 'none' },
-            }}
-          >
+      <Container
+        maxWidth="xl"
+        disableGutters
+        sx={
+          isLiveRoomLayout
+            ? {
+                flex: 1,
+                minHeight: 0,
+                overflow: 'hidden',
+                px: { xs: 0, md: 3 },
+                py: { xs: 0, md: 2 },
+                display: 'flex',
+                flexDirection: 'column',
+              }
+            : {
+                flex: 1,
+                px: { xs: 2, md: 3 },
+                py: { xs: 2, md: 2.5 },
+                display: 'flex',
+                flexDirection: 'column',
+              }
+        }
+      >
+        {!selectedSellerId ? (
+          <ShopLiveDirectory
+            shops={livestream.shops}
+            loading={livestream.loading}
+            error={livestream.error}
+            onRefresh={livestream.loadActiveStream}
+            onSelectShop={(id) => setSearchParams({ sellerId: id, tab: 'live' })}
+            onOpenStore={(id) => setSearchParams({ sellerId: id, tab: 'store' })}
+            onOpenConsult={(id) => setSearchParams({ sellerId: id, chat: 'open' })}
+          />
+        ) : (
+          <>
+            {/* Selected Room Top Bar */}
             <Stack
               direction="row"
               spacing={0.75}
-              sx={{ alignItems: 'center', minWidth: 0, flex: 1 }}
+              sx={{
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: { xs: isLiveRoomLayout ? 'nowrap' : 'wrap', md: 'nowrap' },
+                px: isLiveRoomLayout ? { xs: 1, md: 1.75 } : 0,
+                py: isLiveRoomLayout ? { xs: 0.65, md: 0.9 } : 0,
+                mb: isLiveRoomLayout ? { xs: 0, md: 1.5 } : 2,
+                borderRadius: isLiveRoomLayout ? { xs: 0, md: 2.5 } : 0,
+                bgcolor: isLiveRoomLayout
+                  ? liveStudioTokens.surfaceBg
+                  : 'transparent',
+                border: isLiveRoomLayout
+                  ? { xs: 'none', md: `1px solid ${liveStudioTokens.border}` }
+                  : 'none',
+                borderBottom: isLiveRoomLayout
+                  ? `1px solid ${liveStudioTokens.border}`
+                  : 'none',
+                flexShrink: 0,
+                gap: 0.75,
+                overflowX: isLiveRoomLayout
+                  ? { xs: 'auto', md: 'visible' }
+                  : 'visible',
+                scrollbarWidth: 'none',
+                '&::-webkit-scrollbar': { display: 'none' },
+              }}
             >
-              <Button
-                variant="outlined"
-                size="small"
-                aria-label="Quay lại danh sách Shop"
-                onClick={() => setSearchParams({})}
-                sx={{
-                  minHeight: { xs: 36, md: 40 },
-                  minWidth: { xs: 36, sm: 'auto' },
-                  px: { xs: 0.75, sm: 1.5 },
-                  borderRadius: 2,
-                  borderColor: 'divider',
-                  color: 'text.primary',
-                  bgcolor: 'background.paper',
-                  flexShrink: 0,
-                  gap: 0.5,
-                }}
+              <Stack
+                direction="row"
+                spacing={0.75}
+                sx={{ alignItems: 'center', minWidth: 0, flex: 1 }}
               >
-                <ArrowBackRoundedIcon fontSize="small" />
-                <Box
-                  component="span"
-                  sx={{ display: { xs: 'none', sm: 'inline' }, whiteSpace: 'nowrap' }}
-                >
-                  Danh sách Shop
-                </Box>
-              </Button>
-              <Typography
-                variant="subtitle1"
-                noWrap
-                sx={{
-                  fontWeight: 700,
-                  color: 'text.primary',
-                  minWidth: 0,
-                  fontSize: { xs: '0.88rem', sm: '1rem' },
-                }}
-                title={currentShopName}
-              >
-                {currentShopName}
-              </Typography>
-              <Chip
-                size="small"
-                label={isShopLive ? 'LIVE' : 'OFFLINE'}
-                sx={{
-                  height: 22,
-                  fontWeight: 700,
-                  fontSize: '0.7rem',
-                  flexShrink: 0,
-                  bgcolor: isShopLive
-                    ? surfaceTokens.liveRed
-                    : surfaceTokens.mutedBg,
-                  color: isShopLive ? '#FFFFFF' : 'text.secondary',
-                }}
-              />
-            </Stack>
-
-            <Stack
-              direction="row"
-              spacing={0.75}
-              sx={{ alignItems: 'center', flexShrink: 0 }}
-            >
-              <Button
-                variant={activeTab === 'live' ? 'contained' : 'outlined'}
-                color={isShopLive ? 'error' : 'primary'}
-                size="small"
-                startIcon={<LiveTvRoundedIcon sx={{ fontSize: 16 }} />}
-                onClick={() =>
-                  setSearchParams({ sellerId: selectedSellerId, tab: 'live' })
-                }
-                sx={TOP_BAR_BTN_SX}
-              >
-                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
-                  Phòng Live
-                </Box>
-                <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>
-                  Live
-                </Box>
-              </Button>
-              <Button
-                variant={activeTab === 'store' ? 'contained' : 'outlined'}
-                color="primary"
-                size="small"
-                startIcon={<StorefrontOutlinedIcon sx={{ fontSize: 16 }} />}
-                onClick={() =>
-                  setSearchParams({ sellerId: selectedSellerId, tab: 'store' })
-                }
-                sx={TOP_BAR_BTN_SX}
-              >
-                {storeTabLabel}
-              </Button>
-              {otherLiveCount > 0 && (
                 <Button
                   variant="outlined"
                   size="small"
-                  startIcon={<SwapHorizRoundedIcon sx={{ fontSize: 16 }} />}
+                  aria-label="Quay lại danh sách Shop"
                   onClick={() => setSearchParams({})}
                   sx={{
-                    ...TOP_BAR_BTN_SX,
-                    bgcolor: surfaceTokens.primarySoft,
-                    color: surfaceTokens.primaryMain,
-                    borderColor: surfaceTokens.primaryBorder,
+                    minHeight: { xs: 36, md: 36 },
+                    minWidth: { xs: 36, sm: 'auto' },
+                    px: { xs: 0.75, sm: 1.5 },
+                    borderRadius: 2,
+                    borderColor: isLiveRoomLayout
+                      ? liveStudioTokens.borderStrong
+                      : 'divider',
+                    color: isLiveRoomLayout
+                      ? liveStudioTokens.textPrimary
+                      : 'text.primary',
+                    bgcolor: isLiveRoomLayout
+                      ? liveStudioTokens.surfaceElevated
+                      : 'background.paper',
+                    flexShrink: 0,
+                    gap: 0.5,
+                    ...(isLiveRoomLayout && {
+                      '&:hover': {
+                        bgcolor: liveStudioTokens.surfaceHover,
+                        borderColor: liveStudioTokens.textSecondary,
+                      },
+                    }),
                   }}
                 >
-                  Đổi phòng ({otherLiveCount} live)
+                  <ArrowBackRoundedIcon fontSize="small" />
+                  <Box
+                    component="span"
+                    sx={{
+                      display: { xs: 'none', sm: 'inline' },
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    Danh sách Shop
+                  </Box>
                 </Button>
-              )}
-            </Stack>
-          </Stack>
+                <Typography
+                  variant="subtitle1"
+                  noWrap
+                  sx={{
+                    fontWeight: 700,
+                    color: isLiveRoomLayout
+                      ? liveStudioTokens.textPrimary
+                      : 'text.primary',
+                    minWidth: 0,
+                    fontSize: { xs: '0.88rem', sm: '1rem' },
+                  }}
+                  title={currentShopName}
+                >
+                  {currentShopName}
+                </Typography>
+                <Chip
+                  size="small"
+                  label={isShopLive ? 'LIVE' : 'OFFLINE'}
+                  sx={{
+                    height: 22,
+                    fontWeight: 700,
+                    fontSize: '0.7rem',
+                    flexShrink: 0,
+                    bgcolor: isShopLive
+                      ? isLiveRoomLayout
+                        ? liveStudioTokens.liveCrimson
+                        : surfaceTokens.liveRed
+                      : isLiveRoomLayout
+                        ? liveStudioTokens.surfaceElevated
+                        : surfaceTokens.mutedBg,
+                    color: isShopLive
+                      ? '#FFFFFF'
+                      : isLiveRoomLayout
+                        ? liveStudioTokens.textSecondary
+                        : 'text.secondary',
+                    ...(isLiveRoomLayout &&
+                      !isShopLive && {
+                        border: `1px solid ${liveStudioTokens.border}`,
+                      }),
+                  }}
+                />
+              </Stack>
 
-          {activeTab === 'live' ? (
-            <Box
-              sx={{
-                flex: 1,
-                minHeight: 0,
-                display: 'flex',
-                flexDirection: { xs: 'column', md: 'row' },
-                gap: { xs: 0, md: 2.5 },
-                overflow: 'hidden',
-              }}
-            >
-              {/* Left Column: Live Video Stage + Pinned Live Products Strip */}
+              <Stack
+                direction="row"
+                spacing={0.75}
+                sx={{ alignItems: 'center', flexShrink: 0 }}
+              >
+                <Button
+                  variant={activeTab === 'live' ? 'contained' : 'outlined'}
+                  color={isLiveRoomLayout ? 'inherit' : isShopLive ? 'error' : 'primary'}
+                  size="small"
+                  startIcon={<LiveTvRoundedIcon sx={{ fontSize: 16 }} />}
+                  onClick={() =>
+                    setSearchParams({ sellerId: selectedSellerId, tab: 'live' })
+                  }
+                  sx={
+                    isLiveRoomLayout
+                      ? {
+                          ...TOP_BAR_BTN_SX,
+                          bgcolor: isShopLive
+                            ? liveStudioTokens.liveCrimsonSoft
+                            : liveStudioTokens.primarySoft,
+                          color: isShopLive
+                            ? '#FECDD3'
+                            : liveStudioTokens.primaryText,
+                          border: `1px solid ${
+                            isShopLive
+                              ? liveStudioTokens.liveCrimsonBorder
+                              : liveStudioTokens.primaryBorder
+                          }`,
+                          '&:hover': {
+                            bgcolor: isShopLive
+                              ? 'rgba(225, 29, 72, 0.28)'
+                              : 'rgba(59, 130, 246, 0.28)',
+                          },
+                        }
+                      : TOP_BAR_BTN_SX
+                  }
+                >
+                  <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+                    Phòng Live
+                  </Box>
+                  <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>
+                    Live
+                  </Box>
+                </Button>
+                <Button
+                  variant={activeTab === 'store' ? 'contained' : 'outlined'}
+                  color={isLiveRoomLayout ? 'inherit' : 'primary'}
+                  size="small"
+                  startIcon={<StorefrontOutlinedIcon sx={{ fontSize: 16 }} />}
+                  onClick={() =>
+                    setSearchParams({ sellerId: selectedSellerId, tab: 'store' })
+                  }
+                  sx={
+                    isLiveRoomLayout
+                      ? {
+                          ...TOP_BAR_BTN_SX,
+                          bgcolor: liveStudioTokens.surfaceElevated,
+                          borderColor: liveStudioTokens.borderStrong,
+                          color: liveStudioTokens.textPrimary,
+                          '&:hover': {
+                            bgcolor: liveStudioTokens.surfaceHover,
+                            borderColor: liveStudioTokens.textSecondary,
+                          },
+                        }
+                      : TOP_BAR_BTN_SX
+                  }
+                >
+                  {storeTabLabel}
+                </Button>
+                {otherLiveCount > 0 && (
+                  <Button
+                    variant="outlined"
+                    size="small"
+                    startIcon={<SwapHorizRoundedIcon sx={{ fontSize: 16 }} />}
+                    onClick={() => setSearchParams({})}
+                    sx={{
+                      ...TOP_BAR_BTN_SX,
+                      bgcolor: isLiveRoomLayout
+                        ? liveStudioTokens.primarySoft
+                        : surfaceTokens.primarySoft,
+                      color: isLiveRoomLayout
+                        ? liveStudioTokens.primaryText
+                        : surfaceTokens.primaryMain,
+                      borderColor: isLiveRoomLayout
+                        ? liveStudioTokens.primaryBorder
+                        : surfaceTokens.primaryBorder,
+                      ...(isLiveRoomLayout && {
+                        '&:hover': {
+                          bgcolor: 'rgba(59, 130, 246, 0.28)',
+                          borderColor: liveStudioTokens.primaryText,
+                        },
+                      }),
+                    }}
+                  >
+                    Đổi phòng ({otherLiveCount} live)
+                  </Button>
+                )}
+              </Stack>
+            </Stack>
+
+            {activeTab === 'live' ? (
               <Box
                 sx={{
-                  flex: { xs: 'none', md: 2 },
-                  minWidth: 0,
+                  flex: 1,
                   minHeight: 0,
                   display: 'flex',
-                  flexDirection: 'column',
-                  gap: { xs: 0, md: 1.5 },
+                  flexDirection: { xs: 'column', md: 'row' },
+                  gap: { xs: 0, md: 2.5 },
+                  overflow: 'hidden',
                 }}
               >
-                <LiveVideoPlayer
-                  isLive={isShopLive}
-                  title={livestream.activeStream?.title}
-                  startedAt={livestream.activeStream?.startedAt}
-                  viewerCount={livestream.viewerCount}
-                  videoRef={livekit.videoRef}
-                  audioRef={livekit.audioRef}
-                  videoStatus={livekit.videoStatus}
-                  hasVideo={livekit.hasVideo}
-                  videoMutedBySeller={livekit.videoMutedBySeller}
-                  muted={livekit.muted}
-                  videoError={livekit.videoError}
-                  onToggleMute={() => {
-                    void livekit.toggleMute();
+                {/* Left Column: Live Video Stage + Pinned Live Products Strip */}
+                <Box
+                  sx={{
+                    flex: { xs: 'none', md: 2 },
+                    minWidth: 0,
+                    minHeight: 0,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: { xs: 0, md: 1.5 },
                   }}
-                  onRetry={livekit.retry}
-                />
+                >
+                  <LiveVideoPlayer
+                    isLive={isShopLive}
+                    title={livestream.activeStream?.title}
+                    startedAt={livestream.activeStream?.startedAt}
+                    viewerCount={livestream.viewerCount}
+                    videoRef={livekit.videoRef}
+                    audioRef={livekit.audioRef}
+                    videoStatus={livekit.videoStatus}
+                    hasVideo={livekit.hasVideo}
+                    videoMutedBySeller={livekit.videoMutedBySeller}
+                    muted={livekit.muted}
+                    videoError={livekit.videoError}
+                    pinnedProduct={effectivePinnedProduct}
+                    onQuickOrder={handleSelectSkuForComment}
+                    onToggleMute={() => {
+                      void livekit.toggleMute();
+                    }}
+                    onRetry={livekit.retry}
+                  />
 
-                <LivePinnedProductStrip
-                  livestreamId={livestream.activeStream?.id}
-                  stockVersion={livestream.stockVersion}
-                  onQuickOrder={handleSelectSkuForComment}
+                  <LivePinnedProductStrip
+                    livestreamId={livestream.activeStream?.id}
+                    stockVersion={livestream.stockVersion}
+                    pinnedProductId={effectivePinnedProduct?.id ?? null}
+                    onProductsSynced={setLiveProducts}
+                    onQuickOrder={handleSelectSkuForComment}
+                    onOpenCatalog={() => setCatalogOpen(true)}
+                  />
+                </Box>
+
+                {/* Right Column: Live Comment Panel */}
+                <LiveCommentPanel
+                  activeStream={livestream.activeStream}
+                  shopName={
+                    livestream.selectedShop?.name ||
+                    livestream.activeStream?.seller.name
+                  }
+                  canConsult={Boolean(
+                    livestream.selectedShop || livestream.activeStream,
+                  )}
+                  loading={livestream.loading}
+                  connected={livestream.connected}
+                  error={livestream.error}
+                  comments={livestream.comments}
+                  currentUserId={user?.id}
+                  currentUserName={user?.name}
+                  inputText={inputText}
+                  onInputChange={setInputText}
+                  onSend={handleSendMessage}
+                  onRetry={livestream.loadActiveStream}
+                  onReconnect={livestream.reconnectSocket}
+                  onOpenConsult={() => {
+                    if (selectedSellerId) setChatWidgetOpen(true);
+                  }}
                   onOpenCatalog={() => setCatalogOpen(true)}
+                  inputRef={commentInputRef}
+                  productCount={
+                    livestream.selectedShop ? productCount : undefined
+                  }
                 />
               </Box>
-
-              {/* Right Column: Live Comment Panel */}
-              <LiveCommentPanel
-                activeStream={livestream.activeStream}
-                shopName={
-                  livestream.selectedShop?.name ||
-                  livestream.activeStream?.seller.name
-                }
-                canConsult={Boolean(
-                  livestream.selectedShop || livestream.activeStream,
-                )}
-                loading={livestream.loading}
-                connected={livestream.connected}
-                error={livestream.error}
-                comments={livestream.comments}
-                currentUserId={user?.id}
-                currentUserName={user?.name}
-                inputText={inputText}
-                onInputChange={setInputText}
-                onSend={handleSendMessage}
-                onRetry={livestream.loadActiveStream}
-                onReconnect={livestream.reconnectSocket}
-                onOpenConsult={() => {
-                  if (selectedSellerId) setChatWidgetOpen(true);
+            ) : !tabParam && livestream.loading && !livestream.selectedShop ? (
+              <Box
+                sx={{
+                  flex: 1,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  py: 8,
                 }}
-                onOpenCatalog={() => setCatalogOpen(true)}
-                inputRef={commentInputRef}
-                productCount={
-                  livestream.selectedShop ? productCount : undefined
+              >
+                <CircularProgress size={32} />
+              </Box>
+            ) : (
+              storefrontShop && (
+                <ShopStorefrontView
+                  shop={storefrontShop}
+                  onGoToLive={() =>
+                    setSearchParams({ sellerId: selectedSellerId, tab: 'live' })
+                  }
+                  onBuyInLive={(sku) => {
+                    setSearchParams({ sellerId: selectedSellerId, tab: 'live' });
+                    handleSelectSkuForComment(sku);
+                  }}
+                  onAskAi={(prefillPrompt) => {
+                    if (prefillPrompt.trim()) setChatPrefillMessage(prefillPrompt);
+                    setChatWidgetOpen(true);
+                  }}
+                />
+              )
+            )}
+
+            {(livestream.selectedShop || livestream.activeStream) && (
+              <LiveShopChatWidget
+                sellerId={selectedSellerId}
+                shopName={currentShopName}
+                open={chatWidgetOpen}
+                hideFloatingFab={activeTab === 'live'}
+                prefillMessage={chatPrefillMessage}
+                onConsumePrefill={handleConsumePrefill}
+                onOpen={() => setChatWidgetOpen(true)}
+                onClose={() => {
+                  setChatWidgetOpen(false);
+                  if (searchParams.get('chat')) {
+                    setSearchParams(
+                      {
+                        sellerId: selectedSellerId,
+                        ...(tabParam ? { tab: tabParam } : {}),
+                      },
+                      { replace: true },
+                    );
+                  }
+                }}
+                onOpenFullInbox={() =>
+                  navigate(`/inbox?sellerId=${selectedSellerId}`)
                 }
               />
-            </Box>
-          ) : !tabParam && livestream.loading && !livestream.selectedShop ? (
-            <Box
-              sx={{
-                flex: 1,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                py: 8,
-              }}
-            >
-              <CircularProgress size={32} />
-            </Box>
-          ) : (
-            storefrontShop && (
-              <ShopStorefrontView
-                shop={storefrontShop}
-                onGoToLive={() =>
-                  setSearchParams({ sellerId: selectedSellerId, tab: 'live' })
-                }
-                onBuyInLive={(sku) => {
-                  setSearchParams({ sellerId: selectedSellerId, tab: 'live' });
-                  handleSelectSkuForComment(sku);
-                }}
-                onAskAi={(prefillPrompt) => {
-                  if (prefillPrompt.trim()) setChatPrefillMessage(prefillPrompt);
-                  setChatWidgetOpen(true);
-                }}
-              />
-            )
-          )}
+            )}
 
-          {(livestream.selectedShop || livestream.activeStream) && (
-            <LiveShopChatWidget
-              sellerId={selectedSellerId}
-              shopName={currentShopName}
-              open={chatWidgetOpen}
-              hideFloatingFab={activeTab === 'live'}
-              prefillMessage={chatPrefillMessage}
-              onConsumePrefill={handleConsumePrefill}
-              onOpen={() => setChatWidgetOpen(true)}
-              onClose={() => {
-                setChatWidgetOpen(false);
-                if (searchParams.get('chat')) {
-                  setSearchParams(
-                    {
-                      sellerId: selectedSellerId,
-                      ...(tabParam ? { tab: tabParam } : {}),
-                    },
-                    { replace: true },
-                  );
-                }
-              }}
-              onOpenFullInbox={() =>
-                navigate(`/inbox?sellerId=${selectedSellerId}`)
-              }
+            <OrderConfirmModal
+              open={Boolean(livestream.draftOrder)}
+              data={livestream.draftOrder}
+              onClose={() => livestream.setDraftOrder(null)}
+              onSuccess={() => {}}
+              onOpenInbox={() => navigate(`/inbox?sellerId=${selectedSellerId}`)}
             />
-          )}
 
-          <OrderConfirmModal
-            open={Boolean(livestream.draftOrder)}
-            data={livestream.draftOrder}
-            onClose={() => livestream.setDraftOrder(null)}
-            onSuccess={() => {}}
-            onOpenInbox={() => navigate(`/inbox?sellerId=${selectedSellerId}`)}
-          />
-
-          <LiveProductsCatalogModal
-            open={catalogOpen}
-            livestreamId={livestream.activeStream?.id}
-            shopName={currentShopName}
-            stockVersion={livestream.stockVersion}
-            onClose={() => setCatalogOpen(false)}
-            onSelectSku={handleSelectSkuForComment}
-          />
-        </>
-      )}
-    </Container>
+            <LiveProductsCatalogModal
+              open={catalogOpen}
+              livestreamId={livestream.activeStream?.id}
+              shopName={currentShopName}
+              stockVersion={livestream.stockVersion}
+              onClose={() => setCatalogOpen(false)}
+              onSelectSku={handleSelectSkuForComment}
+            />
+          </>
+        )}
+      </Container>
+    </Box>
   );
 };
 

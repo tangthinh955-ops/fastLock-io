@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Avatar,
   Box,
@@ -8,14 +8,17 @@ import {
   Stack,
   Typography,
 } from '@mui/material';
+import PushPinRoundedIcon from '@mui/icons-material/PushPinRounded';
 import ShoppingBagOutlinedIcon from '@mui/icons-material/ShoppingBagOutlined';
 import apiClient from '../../api/client';
-import { surfaceTokens } from '../../theme';
+import { liveStudioTokens } from '../../theme';
 import type { LiveProductItem } from './LiveProductsCatalogModal';
 
 export interface LivePinnedProductStripProps {
   livestreamId?: string | null;
   stockVersion?: number;
+  pinnedProductId?: string | null;
+  onProductsSynced?: (products: LiveProductItem[]) => void;
   onQuickOrder: (sku: string) => void;
   onOpenCatalog: () => void;
 }
@@ -23,14 +26,19 @@ export interface LivePinnedProductStripProps {
 export const LivePinnedProductStrip: React.FC<LivePinnedProductStripProps> = ({
   livestreamId,
   stockVersion = 0,
+  pinnedProductId = null,
+  onProductsSynced,
   onQuickOrder,
   onOpenCatalog,
 }) => {
   const [products, setProducts] = useState<LiveProductItem[]>([]);
+  const onProductsSyncedRef = useRef(onProductsSynced);
+  onProductsSyncedRef.current = onProductsSynced;
 
   useEffect(() => {
     if (!livestreamId) {
       setProducts([]);
+      onProductsSyncedRef.current?.([]);
       return;
     }
 
@@ -38,20 +46,30 @@ export const LivePinnedProductStrip: React.FC<LivePinnedProductStripProps> = ({
     apiClient
       .get<LiveProductItem[]>(`/livestreams/${livestreamId}/products`)
       .then((res) => {
-        if (isMounted) {
-          setProducts(Array.isArray(res.data) ? res.data : []);
-        }
+        if (!isMounted) return;
+        const nextProducts = Array.isArray(res.data) ? res.data : [];
+        setProducts(nextProducts);
+        onProductsSyncedRef.current?.(nextProducts);
       })
       .catch(() => {
-        if (isMounted) {
-          setProducts([]);
-        }
+        if (!isMounted) return;
+        setProducts([]);
+        onProductsSyncedRef.current?.([]);
       });
 
     return () => {
       isMounted = false;
     };
   }, [livestreamId, stockVersion]);
+
+  const sortedProducts = useMemo(() => {
+    if (!pinnedProductId) return products;
+    return [...products].sort((a, b) => {
+      if (a.id === pinnedProductId && b.id !== pinnedProductId) return -1;
+      if (b.id === pinnedProductId && a.id !== pinnedProductId) return 1;
+      return 0;
+    });
+  }, [products, pinnedProductId]);
 
   if (!livestreamId || products.length === 0) {
     return null;
@@ -63,11 +81,12 @@ export const LivePinnedProductStrip: React.FC<LivePinnedProductStripProps> = ({
       sx={{
         flexShrink: 0,
         borderRadius: { xs: 0, md: 2.5 },
-        borderLeft: { xs: 'none', md: `1px solid ${surfaceTokens.borderSubtle}` },
-        borderRight: { xs: 'none', md: `1px solid ${surfaceTokens.borderSubtle}` },
-        borderTop: { xs: `1px solid ${surfaceTokens.borderSubtle}` },
-        borderBottom: { xs: 'none', md: `1px solid ${surfaceTokens.borderSubtle}` },
-        bgcolor: 'background.paper',
+        borderLeft: { xs: 'none', md: `1px solid ${liveStudioTokens.border}` },
+        borderRight: { xs: 'none', md: `1px solid ${liveStudioTokens.border}` },
+        borderTop: `1px solid ${liveStudioTokens.border}`,
+        borderBottom: { xs: 'none', md: `1px solid ${liveStudioTokens.border}` },
+        bgcolor: liveStudioTokens.surfaceBg,
+        color: liveStudioTokens.textPrimary,
         px: { xs: 1.25, md: 1.5 },
         py: { xs: 0.75, md: 1 },
       }}
@@ -81,14 +100,26 @@ export const LivePinnedProductStrip: React.FC<LivePinnedProductStripProps> = ({
           mb: 0.75,
         }}
       >
-        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
+        <Stack
+          direction="row"
+          spacing={0.75}
+          sx={{ alignItems: 'center', minWidth: 0 }}
+        >
           <ShoppingBagOutlinedIcon
-            sx={{ fontSize: 16, color: 'primary.main', flexShrink: 0 }}
+            sx={{
+              fontSize: 16,
+              color: liveStudioTokens.primaryText,
+              flexShrink: 0,
+            }}
           />
           <Typography
             variant="caption"
             noWrap
-            sx={{ fontWeight: 700, color: 'text.primary', fontSize: '0.78rem' }}
+            sx={{
+              fontWeight: 700,
+              color: liveStudioTokens.textPrimary,
+              fontSize: '0.78rem',
+            }}
           >
             Sản phẩm đang Live ({products.length})
           </Typography>
@@ -96,15 +127,18 @@ export const LivePinnedProductStrip: React.FC<LivePinnedProductStripProps> = ({
 
         <Button
           size="small"
-          color="primary"
           onClick={onOpenCatalog}
           sx={{
             minHeight: { xs: 28, md: 26 },
             py: 0,
-            px: 0.75,
+            px: 0.9,
             fontSize: '0.75rem',
             fontWeight: 700,
+            color: liveStudioTokens.primaryText,
             flexShrink: 0,
+            '&:hover': {
+              bgcolor: liveStudioTokens.primarySoft,
+            },
           }}
         >
           Xem tất cả
@@ -118,30 +152,43 @@ export const LivePinnedProductStrip: React.FC<LivePinnedProductStripProps> = ({
           overflowX: 'auto',
           pb: 0.25,
           scrollbarWidth: 'thin',
+          scrollbarColor: `${liveStudioTokens.borderStrong} transparent`,
         }}
       >
-        {products.map((product) => {
+        {sortedProducts.map((product) => {
           const isOutOfStock = product.stock <= 0;
           const isLowStock = product.stock > 0 && product.stock <= 3;
+          const isPinned = Boolean(
+            pinnedProductId && product.id === pinnedProductId,
+          );
 
           return (
             <Paper
               key={product.id}
               variant="outlined"
               sx={{
-                minWidth: 210,
-                maxWidth: 240,
+                minWidth: isPinned ? 232 : 210,
+                maxWidth: 260,
                 flexShrink: 0,
                 p: 0.875,
                 borderRadius: 2,
-                bgcolor: surfaceTokens.pageBg,
-                borderColor: surfaceTokens.borderSubtle,
+                bgcolor: isPinned
+                  ? liveStudioTokens.spotlightSoft
+                  : liveStudioTokens.surfaceElevated,
+                border: isPinned
+                  ? `1.5px solid ${liveStudioTokens.spotlightAccent}`
+                  : `1px solid ${liveStudioTokens.border}`,
                 display: 'flex',
                 alignItems: 'center',
                 gap: 1,
-                transition: 'border-color 0.15s ease',
+                transition: 'border-color 0.15s ease, background-color 0.15s ease',
                 '&:hover': {
-                  borderColor: 'primary.main',
+                  borderColor: isPinned
+                    ? liveStudioTokens.spotlightAccent
+                    : liveStudioTokens.borderStrong,
+                  bgcolor: isPinned
+                    ? 'rgba(249, 115, 22, 0.22)'
+                    : liveStudioTokens.surfaceHover,
                 },
               }}
             >
@@ -153,8 +200,17 @@ export const LivePinnedProductStrip: React.FC<LivePinnedProductStripProps> = ({
                   width: 48,
                   height: 48,
                   borderRadius: 1.5,
-                  bgcolor: surfaceTokens.primarySoft,
-                  color: surfaceTokens.primaryMain,
+                  bgcolor: isPinned
+                    ? liveStudioTokens.stageBg
+                    : liveStudioTokens.surfaceBg,
+                  color: isPinned
+                    ? liveStudioTokens.spotlightText
+                    : liveStudioTokens.primaryText,
+                  border: `1px solid ${
+                    isPinned
+                      ? liveStudioTokens.spotlightBorder
+                      : liveStudioTokens.border
+                  }`,
                   flexShrink: 0,
                 }}
               >
@@ -167,16 +223,49 @@ export const LivePinnedProductStrip: React.FC<LivePinnedProductStripProps> = ({
                   spacing={0.5}
                   sx={{ alignItems: 'center', minWidth: 0 }}
                 >
+                  {isPinned && (
+                    <Chip
+                      icon={
+                        <PushPinRoundedIcon
+                          sx={{
+                            fontSize: '12px !important',
+                            color: '#FFFFFF !important',
+                            transform: 'rotate(20deg)',
+                          }}
+                        />
+                      }
+                      label="Đang ghim"
+                      size="small"
+                      sx={{
+                        height: 18,
+                        fontSize: '0.64rem',
+                        fontWeight: 800,
+                        flexShrink: 0,
+                        bgcolor: liveStudioTokens.spotlightCta,
+                        color: '#FFFFFF',
+                        '& .MuiChip-label': { pl: 0.35, pr: 0.6 },
+                        '& .MuiChip-icon': { ml: 0.4, mr: 0 },
+                      }}
+                    />
+                  )}
                   <Chip
                     label={product.sku}
                     size="small"
-                    color="primary"
                     variant="outlined"
                     sx={{
                       height: 18,
-                      fontSize: '0.68rem',
+                      fontSize: '0.66rem',
                       fontWeight: 700,
                       flexShrink: 0,
+                      bgcolor: isPinned
+                        ? liveStudioTokens.spotlightSoft
+                        : liveStudioTokens.primarySoft,
+                      borderColor: isPinned
+                        ? liveStudioTokens.spotlightBorder
+                        : liveStudioTokens.primaryBorder,
+                      color: isPinned
+                        ? liveStudioTokens.spotlightText
+                        : liveStudioTokens.primaryText,
                       '& .MuiChip-label': { px: 0.6 },
                     }}
                   />
@@ -186,7 +275,7 @@ export const LivePinnedProductStrip: React.FC<LivePinnedProductStripProps> = ({
                     title={product.name}
                     sx={{
                       fontWeight: 700,
-                      color: 'text.primary',
+                      color: liveStudioTokens.textPrimary,
                       fontSize: '0.75rem',
                       minWidth: 0,
                     }}
@@ -211,7 +300,9 @@ export const LivePinnedProductStrip: React.FC<LivePinnedProductStripProps> = ({
                         display: 'block',
                         fontWeight: 800,
                         fontSize: '0.78rem',
-                        color: 'error.main',
+                        color: isPinned
+                          ? liveStudioTokens.spotlightText
+                          : liveStudioTokens.textPrimary,
                         lineHeight: 1.2,
                         fontVariantNumeric: 'tabular-nums',
                       }}
@@ -226,10 +317,10 @@ export const LivePinnedProductStrip: React.FC<LivePinnedProductStripProps> = ({
                         fontWeight: 600,
                         lineHeight: 1.2,
                         color: isOutOfStock
-                          ? 'error.main'
+                          ? '#FDA4AF'
                           : isLowStock
-                            ? 'warning.main'
-                            : surfaceTokens.textMuted,
+                            ? liveStudioTokens.spotlightText
+                            : liveStudioTokens.textSecondary,
                       }}
                     >
                       {isOutOfStock ? 'Hết hàng' : `Còn ${product.stock}`}
@@ -239,7 +330,6 @@ export const LivePinnedProductStrip: React.FC<LivePinnedProductStripProps> = ({
                   <Button
                     size="small"
                     variant="contained"
-                    color="primary"
                     disabled={isOutOfStock}
                     onClick={() => onQuickOrder(product.sku)}
                     sx={{
@@ -251,6 +341,19 @@ export const LivePinnedProductStrip: React.FC<LivePinnedProductStripProps> = ({
                       fontWeight: 700,
                       borderRadius: 1.5,
                       flexShrink: 0,
+                      color: '#FFFFFF',
+                      bgcolor: isPinned
+                        ? liveStudioTokens.spotlightCta
+                        : '#2563EB',
+                      '&:hover': {
+                        bgcolor: isPinned
+                          ? liveStudioTokens.spotlightCtaHover
+                          : '#1D4ED8',
+                      },
+                      '&.Mui-disabled': {
+                        bgcolor: 'rgba(148, 163, 184, 0.16)',
+                        color: liveStudioTokens.textMuted,
+                      },
                     }}
                   >
                     Chốt

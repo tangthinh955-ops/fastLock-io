@@ -15,8 +15,10 @@ import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import VolumeOffRoundedIcon from '@mui/icons-material/VolumeOffRounded';
 import VolumeUpRoundedIcon from '@mui/icons-material/VolumeUpRounded';
 import type { ViewerVideoStatus } from '../../hooks/useLiveKitViewer';
-import { surfaceTokens } from '../../theme';
+import type { PinnedLiveProduct } from '../../hooks/useViewerLivestream';
+import { liveStudioTokens } from '../../theme';
 import { formatElapsedDuration } from '../../utils/liveFormatters';
+import { LiveSpotlightCard } from './LiveSpotlightCard';
 
 interface LiveVideoPlayerProps {
   isLive: boolean;
@@ -30,9 +32,20 @@ interface LiveVideoPlayerProps {
   videoMutedBySeller: boolean;
   muted: boolean;
   videoError: string;
+  pinnedProduct?: PinnedLiveProduct | null;
+  onQuickOrder?: (sku: string) => void;
   onToggleMute: () => void;
   onRetry: () => void;
 }
+
+const HUD_GLASS_PILL_SX = {
+  bgcolor: liveStudioTokens.glassBg,
+  backdropFilter: 'blur(10px)',
+  WebkitBackdropFilter: 'blur(10px)',
+  border: `1px solid ${liveStudioTokens.glassBorder}`,
+  color: liveStudioTokens.textPrimary,
+  borderRadius: 1.75,
+} as const;
 
 export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
   isLive,
@@ -46,6 +59,8 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
   videoMutedBySeller,
   muted,
   videoError,
+  pinnedProduct = null,
+  onQuickOrder,
   onToggleMute,
   onRetry,
 }) => {
@@ -55,6 +70,7 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const showVideoElement = isLive && hasVideo && !videoMutedBySeller;
+  const hasSpotlight = Boolean(isLive && pinnedProduct && onQuickOrder);
   const fullscreenSupported =
     typeof document !== 'undefined' && Boolean(document.fullscreenEnabled);
 
@@ -129,7 +145,12 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
         maxHeight: isFullscreen ? 'none' : { xs: '38dvh', md: 'none' },
         minWidth: 0,
         minHeight: { xs: 180, md: 0 },
-        bgcolor: surfaceTokens.videoStageBg,
+        bgcolor: liveStudioTokens.stageBg,
+        backgroundImage:
+          'radial-gradient(circle at 50% 35%, rgba(30, 45, 74, 0.42) 0%, rgba(11, 18, 32, 0.96) 76%)',
+        border: isFullscreen
+          ? 'none'
+          : { xs: 'none', md: `1px solid ${liveStudioTokens.border}` },
         borderRadius: isFullscreen ? 0 : { xs: 0, md: 3 },
         position: 'relative',
         overflow: 'hidden',
@@ -171,11 +192,21 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
       >
         <Box
           sx={{
-            bgcolor: isLive ? surfaceTokens.liveRed : 'rgba(15, 23, 42, 0.8)',
+            bgcolor: isLive
+              ? liveStudioTokens.liveCrimson
+              : liveStudioTokens.glassBg,
             color: '#FFFFFF',
+            border: isLive
+              ? '1px solid rgba(255, 255, 255, 0.22)'
+              : `1px solid ${liveStudioTokens.glassBorder}`,
+            backdropFilter: isLive ? 'none' : 'blur(10px)',
+            WebkitBackdropFilter: isLive ? 'none' : 'blur(10px)',
+            boxShadow: isLive
+              ? '0 4px 14px rgba(225, 29, 72, 0.42)'
+              : 'none',
             px: 1.15,
             py: 0.4,
-            borderRadius: 1.5,
+            borderRadius: 1.75,
             fontWeight: 700,
             fontSize: '0.75rem',
             letterSpacing: '0.04em',
@@ -191,7 +222,7 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
               width: 7,
               height: 7,
               borderRadius: '50%',
-              bgcolor: isLive ? '#FFFFFF' : '#94A3B8',
+              bgcolor: isLive ? '#FFFFFF' : liveStudioTokens.textSecondary,
               ...(isLive && {
                 '@keyframes livePulseDot': {
                   '0%, 100%': { opacity: 1, transform: 'scale(1)' },
@@ -210,11 +241,9 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
         {elapsedDuration && (
           <Box
             sx={{
-              bgcolor: 'rgba(15, 23, 42, 0.8)',
-              color: '#F8FAFC',
+              ...HUD_GLASS_PILL_SX,
               px: 1,
               py: 0.4,
-              borderRadius: 1.5,
               fontWeight: 700,
               fontSize: '0.75rem',
               fontVariantNumeric: 'tabular-nums',
@@ -231,11 +260,9 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
             aria-atomic="true"
             aria-label={`${viewerCount.toLocaleString('vi-VN')} người xem`}
             sx={{
-              bgcolor: 'rgba(15, 23, 42, 0.8)',
-              color: '#FFFFFF',
+              ...HUD_GLASS_PILL_SX,
               px: 1.1,
               py: 0.4,
-              borderRadius: 1.5,
               fontWeight: 700,
               fontSize: '0.75rem',
               display: 'inline-flex',
@@ -245,7 +272,9 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
               fontVariantNumeric: 'tabular-nums',
             }}
           >
-            <VisibilityOutlinedIcon sx={{ fontSize: 15 }} />
+            <VisibilityOutlinedIcon
+              sx={{ fontSize: 15, color: liveStudioTokens.textSecondary }}
+            />
             <span>{viewerCount.toLocaleString('vi-VN')} người xem</span>
           </Box>
         )}
@@ -253,19 +282,23 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
         {title && (
           <Box
             sx={{
+              ...HUD_GLASS_PILL_SX,
               display: { xs: 'none', sm: 'inline-flex' },
               alignItems: 'center',
               gap: 0.75,
-              bgcolor: 'rgba(15, 23, 42, 0.78)',
-              color: '#F8FAFC',
               px: 1.25,
               py: 0.4,
-              borderRadius: 1.5,
               minWidth: 0,
               maxWidth: '100%',
             }}
           >
-            <LiveTvRoundedIcon sx={{ fontSize: 16, flexShrink: 0 }} />
+            <LiveTvRoundedIcon
+              sx={{
+                fontSize: 16,
+                flexShrink: 0,
+                color: liveStudioTokens.textSecondary,
+              }}
+            />
             <Typography
               variant="body2"
               noWrap
@@ -285,7 +318,7 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
             flexDirection: 'column',
             alignItems: 'center',
             gap: 1,
-            color: '#F8FAFC',
+            color: liveStudioTokens.textPrimary,
             px: 2.5,
             textAlign: 'center',
             zIndex: 5,
@@ -294,30 +327,53 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
         >
           {!isLive ? (
             <>
-              <LiveTvRoundedIcon sx={{ fontSize: { xs: 36, md: 48 }, color: '#64748B' }} />
+              <LiveTvRoundedIcon
+                sx={{
+                  fontSize: { xs: 36, md: 48 },
+                  color: liveStudioTokens.textMuted,
+                }}
+              />
               <Typography
-                sx={{ fontWeight: 700, fontSize: { xs: '0.95rem', md: '1.1rem' } }}
+                sx={{
+                  fontWeight: 700,
+                  fontSize: { xs: '0.95rem', md: '1.1rem' },
+                  color: liveStudioTokens.textPrimary,
+                }}
               >
                 Chưa có phiên Livestream đang phát
               </Typography>
               <Typography
                 variant="body2"
-                sx={{ color: '#94A3B8', fontSize: { xs: '0.8rem', md: '0.875rem' } }}
+                sx={{
+                  color: liveStudioTokens.textSecondary,
+                  fontSize: { xs: '0.8rem', md: '0.875rem' },
+                }}
               >
                 Video trực tiếp sẽ tự động hiển thị ngay khi Shop bắt đầu phát sóng.
               </Typography>
             </>
           ) : videoStatus === 'connecting' ? (
             <>
-              <CircularProgress size={32} color="inherit" />
-              <Typography variant="body2" sx={{ color: '#CBD5E1' }}>
+              <CircularProgress
+                size={32}
+                sx={{ color: liveStudioTokens.textPrimary }}
+              />
+              <Typography
+                variant="body2"
+                sx={{ color: liveStudioTokens.textSecondary }}
+              >
                 Đang kết nối luồng video trực tiếp...
               </Typography>
             </>
           ) : videoStatus === 'error' ? (
             <>
-              <VideocamOffRoundedIcon sx={{ fontSize: { xs: 36, md: 44 }, color: '#F87171' }} />
-              <Typography variant="body2" sx={{ color: '#F8FAFC' }}>
+              <VideocamOffRoundedIcon
+                sx={{ fontSize: { xs: 36, md: 44 }, color: '#FDA4AF' }}
+              />
+              <Typography
+                variant="body2"
+                sx={{ color: liveStudioTokens.textPrimary }}
+              >
                 {videoError || 'Mất kết nối luồng video livestream.'}
               </Typography>
               <Button
@@ -326,15 +382,32 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
                 size="small"
                 startIcon={<RefreshRoundedIcon />}
                 onClick={onRetry}
-                sx={{ mt: 0.5, borderColor: 'rgba(255,255,255,0.4)' }}
+                sx={{
+                  mt: 0.5,
+                  borderColor: liveStudioTokens.borderStrong,
+                  color: liveStudioTokens.textPrimary,
+                  bgcolor: liveStudioTokens.surfaceElevated,
+                  '&:hover': {
+                    bgcolor: liveStudioTokens.surfaceHover,
+                    borderColor: liveStudioTokens.textSecondary,
+                  },
+                }}
               >
                 Thử kết nối lại
               </Button>
             </>
           ) : (
             <>
-              <VideocamOffRoundedIcon sx={{ fontSize: { xs: 36, md: 44 }, color: '#FBBF24' }} />
-              <Typography variant="body2" sx={{ color: '#E2E8F0' }}>
+              <VideocamOffRoundedIcon
+                sx={{
+                  fontSize: { xs: 36, md: 44 },
+                  color: liveStudioTokens.spotlightText,
+                }}
+              />
+              <Typography
+                variant="body2"
+                sx={{ color: liveStudioTokens.textSecondary }}
+              >
                 {videoMutedBySeller
                   ? 'Shop đang tạm tắt camera.'
                   : 'Đang chờ Shop bật luồng video...'}
@@ -344,7 +417,7 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
         </Box>
       )}
 
-      {/* Centered-Bottom Floating Muted Autoplay Prompt (F12) */}
+      {/* Centered Floating Muted Autoplay Prompt (F12) */}
       {isLive && showVideoElement && muted && (
         <Button
           variant="contained"
@@ -354,29 +427,52 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
           aria-label="Chạm để bật âm thanh livestream"
           sx={{
             position: 'absolute',
-            bottom: { xs: 56, md: 20 },
+            top: hasSpotlight ? { xs: 42, sm: 50, md: 58 } : 'auto',
+            bottom: hasSpotlight ? 'auto' : { xs: 56, md: 20 },
             left: '50%',
             transform: 'translateX(-50%)',
-            zIndex: 11,
+            zIndex: 13,
             borderRadius: 999,
             px: 2,
-            py: 0.65,
-            minHeight: { xs: 36, md: 38 },
+            py: 0.55,
+            minHeight: { xs: 32, md: 38 },
             whiteSpace: 'nowrap',
-            bgcolor: 'rgba(15, 23, 42, 0.86)',
-            color: '#FFFFFF',
-            border: '1px solid rgba(255, 255, 255, 0.28)',
-            backdropFilter: 'blur(8px)',
+            bgcolor: liveStudioTokens.glassBg,
+            color: liveStudioTokens.textPrimary,
+            border: `1px solid ${liveStudioTokens.glassBorder}`,
+            backdropFilter: 'blur(10px)',
+            WebkitBackdropFilter: 'blur(10px)',
             fontWeight: 700,
-            fontSize: '0.8rem',
-            boxShadow: '0 6px 20px rgba(0, 0, 0, 0.35)',
+            fontSize: '0.78rem',
+            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.42)',
             '&:hover': {
-              bgcolor: 'rgba(15, 23, 42, 0.96)',
+              bgcolor: liveStudioTokens.surfaceElevated,
             },
           }}
         >
           Chạm để bật âm thanh
         </Button>
+      )}
+
+      {/* Bottom-Left Realtime Spotlight Pinned Product Card */}
+      {isLive && pinnedProduct && onQuickOrder && (
+        <Box
+          sx={{
+            position: 'absolute',
+            bottom: { xs: 54, sm: 14, md: 60, lg: 16 },
+            left: { xs: 8, sm: 14, md: 16 },
+            width: { xs: '100%', sm: 'auto' },
+            zIndex: 12,
+            pointerEvents: 'none',
+            display: 'flex',
+            justifyContent: 'flex-start',
+          }}
+        >
+          <LiveSpotlightCard
+            product={pinnedProduct}
+            onQuickOrder={onQuickOrder}
+          />
+        </Box>
       )}
 
       {/* Bottom-Right Controls: Error Toast, Audio Toggle & Fullscreen */}
@@ -386,12 +482,12 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
             position: 'absolute',
             bottom: { xs: 10, md: 16 },
             right: { xs: 10, md: 16 },
-            left: { xs: 10, md: 'auto' },
+            maxWidth: 'calc(100% - 20px)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'flex-end',
             gap: 1,
-            zIndex: 10,
+            zIndex: 11,
             pointerEvents: 'none',
           }}
         >
@@ -403,7 +499,8 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
                 color: '#FFFFFF',
                 px: 1.25,
                 py: 0.5,
-                borderRadius: 1,
+                borderRadius: 1.5,
+                border: `1px solid ${liveStudioTokens.liveCrimsonBorder}`,
                 minWidth: 0,
                 pointerEvents: 'auto',
               }}
@@ -414,15 +511,42 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
           <Button
             variant="contained"
             size="small"
-            color={muted ? 'warning' : 'success'}
-            startIcon={muted ? <VolumeOffRoundedIcon /> : <VolumeUpRoundedIcon />}
+            startIcon={
+              muted ? (
+                <VolumeOffRoundedIcon fontSize="small" />
+              ) : (
+                <VolumeUpRoundedIcon fontSize="small" />
+              )
+            }
             onClick={onToggleMute}
             aria-label={muted ? 'Bật âm thanh livestream' : 'Tắt âm thanh livestream'}
             sx={{
               fontWeight: 700,
+              fontSize: '0.78rem',
               flexShrink: 0,
               minHeight: { xs: 36, md: 36 },
+              px: 1.5,
+              borderRadius: 2,
               pointerEvents: 'auto',
+              backdropFilter: 'blur(10px)',
+              WebkitBackdropFilter: 'blur(10px)',
+              ...(muted
+                ? {
+                    bgcolor: liveStudioTokens.glassBg,
+                    color: liveStudioTokens.textPrimary,
+                    border: `1px solid ${liveStudioTokens.borderStrong}`,
+                    '&:hover': {
+                      bgcolor: liveStudioTokens.surfaceElevated,
+                    },
+                  }
+                : {
+                    bgcolor: 'rgba(16, 185, 129, 0.24)',
+                    color: liveStudioTokens.orderEmeraldText,
+                    border: `1px solid ${liveStudioTokens.orderEmeraldBorder}`,
+                    '&:hover': {
+                      bgcolor: 'rgba(16, 185, 129, 0.34)',
+                    },
+                  }),
             }}
           >
             {muted ? 'Bật tiếng' : 'Tắt tiếng'}
@@ -435,13 +559,15 @@ export const LiveVideoPlayer: React.FC<LiveVideoPlayerProps> = ({
               sx={{
                 minWidth: { xs: 36, md: 36 },
                 minHeight: { xs: 36, md: 36 },
-                bgcolor: 'rgba(15, 23, 42, 0.82)',
-                color: '#FFFFFF',
-                border: '1px solid rgba(255, 255, 255, 0.24)',
+                bgcolor: liveStudioTokens.glassBg,
+                color: liveStudioTokens.textPrimary,
+                border: `1px solid ${liveStudioTokens.glassBorder}`,
+                backdropFilter: 'blur(10px)',
+                WebkitBackdropFilter: 'blur(10px)',
                 flexShrink: 0,
                 pointerEvents: 'auto',
                 '&:hover': {
-                  bgcolor: 'rgba(15, 23, 42, 0.96)',
+                  bgcolor: liveStudioTokens.surfaceElevated,
                 },
               }}
             >

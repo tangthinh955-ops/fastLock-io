@@ -9,6 +9,8 @@ describe('LivestreamGateway', () => {
   const processComment = jest.fn();
   const verify = jest.fn();
   const findUniqueUser = jest.fn();
+  const findUniqueLivestream = jest.fn();
+  const findFirstProduct = jest.fn();
 
   let gateway: LivestreamGateway;
 
@@ -24,12 +26,16 @@ describe('LivestreamGateway', () => {
       name: 'Trần Thị B',
       role: Role.BUYER,
     });
+    findUniqueLivestream.mockReset();
+    findFirstProduct.mockReset();
 
     gateway = new LivestreamGateway(
       { processComment } as unknown as LivestreamCommentProcessor,
       { verify } as unknown as JwtService,
       {
         user: { findUnique: findUniqueUser },
+        livestream: { findUnique: findUniqueLivestream },
+        product: { findFirst: findFirstProduct },
       } as unknown as PrismaService,
     );
     gateway.server = {} as Server;
@@ -200,6 +206,245 @@ describe('LivestreamGateway', () => {
     expect(roomEmit).toHaveBeenLastCalledWith('viewer_count', {
       livestreamId: 'stream-1',
       viewerCount: 0,
+    });
+  });
+
+  it('cho phép chủ Shop (SELLER) ghim sản phẩm và gửi pinnedProduct cho BUYER vào phòng sau', async () => {
+    const roomEmit = jest.fn();
+    gateway.server = {
+      to: jest.fn(() => ({ emit: roomEmit })),
+      emit: jest.fn(),
+    } as unknown as Server;
+
+    findUniqueLivestream.mockResolvedValue({
+      id: 'stream-1',
+      sellerId: 'seller-1',
+      status: 'LIVE',
+    });
+    findFirstProduct.mockResolvedValue({
+      id: 'prod-1',
+      sku: 'SP01',
+      name: 'Áo thun Spotlight',
+      price: 199000,
+      stock: 15,
+      imageUrl: 'https://cdn.example.com/sp01.jpg',
+    });
+
+    const sellerClient = {
+      id: 'sock-seller',
+      data: { user: { userId: 'seller-1', role: Role.SELLER } },
+      emit: jest.fn(),
+    } as unknown as Socket;
+
+    await gateway.handlePinProduct(sellerClient, {
+      livestreamId: 'stream-1',
+      productId: 'prod-1',
+    });
+
+    const expectedPinned = {
+      id: 'prod-1',
+      sku: 'SP01',
+      name: 'Áo thun Spotlight',
+      price: 199000,
+      stock: 15,
+      imageUrl: 'https://cdn.example.com/sp01.jpg',
+    };
+
+    expect(findUniqueLivestream).toHaveBeenCalledWith({
+      where: { id: 'stream-1' },
+      select: { id: true, sellerId: true, status: true },
+    });
+    expect(findFirstProduct).toHaveBeenCalledWith({
+      where: { id: 'prod-1', sellerId: 'seller-1' },
+      select: {
+        id: true,
+        sku: true,
+        name: true,
+        price: true,
+        stock: true,
+        imageUrl: true,
+      },
+    });
+    expect(roomEmit).toHaveBeenCalledWith('pinned_product_changed', {
+      livestreamId: 'stream-1',
+      product: expectedPinned,
+    });
+    expect(sellerClient.emit).not.toHaveBeenCalledWith(
+      'pin_product_error',
+      expect.anything(),
+    );
+
+    const lateBuyer = {
+      id: 'sock-buyer-late',
+      data: { user: { userId: 'buyer-99', role: Role.BUYER } },
+      join: jest.fn().mockResolvedValue(undefined),
+      emit: jest.fn(),
+    } as unknown as Socket;
+
+    await gateway.handleJoinRoom(lateBuyer, { livestreamId: 'stream-1' });
+
+    expect(lateBuyer.emit).toHaveBeenCalledWith('room_joined', {
+      livestreamId: 'stream-1',
+      status: 'SUCCESS',
+      viewerCount: 1,
+      pinnedProduct: expectedPinned,
+    });
+  });
+
+  it('cho phép chủ Shop (SELLER) bỏ ghim sản phẩm với productId = null', async () => {
+    const roomEmit = jest.fn();
+    gateway.server = {
+      to: jest.fn(() => ({ emit: roomEmit })),
+      emit: jest.fn(),
+    } as unknown as Server;
+
+    findUniqueLivestream.mockResolvedValue({
+      id: 'stream-1',
+      sellerId: 'seller-1',
+      status: 'LIVE',
+    });
+    findFirstProduct.mockResolvedValue({
+      id: 'prod-1',
+      sku: 'SP01',
+      name: 'Áo thun Spotlight',
+      price: 199000,
+      stock: 15,
+      imageUrl: null,
+    });
+
+    const sellerClient = {
+      id: 'sock-seller',
+      data: { user: { userId: 'seller-1', role: Role.SELLER } },
+      emit: jest.fn(),
+    } as unknown as Socket;
+
+    await gateway.handlePinProduct(sellerClient, {
+      livestreamId: 'stream-1',
+      productId: 'prod-1',
+    });
+    await gateway.handlePinProduct(sellerClient, {
+      livestreamId: 'stream-1',
+      productId: null,
+    });
+
+    expect(roomEmit).toHaveBeenLastCalledWith('pinned_product_changed', {
+      livestreamId: 'stream-1',
+      product: null,
+    });
+
+    const buyer = {
+      id: 'sock-buyer',
+      data: { user: { userId: 'buyer-1', role: Role.BUYER } },
+      join: jest.fn().mockResolvedValue(undefined),
+      emit: jest.fn(),
+    } as unknown as Socket;
+
+    await gateway.handleJoinRoom(buyer, { livestreamId: 'stream-1' });
+    expect(buyer.emit).toHaveBeenCalledWith('room_joined', {
+      livestreamId: 'stream-1',
+      status: 'SUCCESS',
+      viewerCount: 1,
+      pinnedProduct: null,
+    });
+  });
+
+  it('từ chối BUYER hoặc SELLER không phải chủ phiên Live khi gọi pin_product', async () => {
+    const roomEmit = jest.fn();
+    gateway.server = {
+      to: jest.fn(() => ({ emit: roomEmit })),
+      emit: jest.fn(),
+    } as unknown as Server;
+
+    const buyerClient = {
+      id: 'sock-buyer',
+      data: { user: { userId: 'buyer-1', role: Role.BUYER } },
+      emit: jest.fn(),
+    } as unknown as Socket;
+
+    await gateway.handlePinProduct(buyerClient, {
+      livestreamId: 'stream-1',
+      productId: 'prod-1',
+    });
+
+    expect(buyerClient.emit).toHaveBeenCalledWith('pin_product_error', {
+      message: 'Chỉ chủ Shop mới có quyền ghim sản phẩm trên phiên Live.',
+    });
+    expect(findUniqueLivestream).not.toHaveBeenCalled();
+
+    findUniqueLivestream.mockResolvedValue({
+      id: 'stream-1',
+      sellerId: 'seller-owner',
+      status: 'LIVE',
+    });
+
+    const otherSellerClient = {
+      id: 'sock-other-seller',
+      data: { user: { userId: 'seller-other', role: Role.SELLER } },
+      emit: jest.fn(),
+    } as unknown as Socket;
+
+    await gateway.handlePinProduct(otherSellerClient, {
+      livestreamId: 'stream-1',
+      productId: 'prod-1',
+    });
+
+    expect(otherSellerClient.emit).toHaveBeenCalledWith('pin_product_error', {
+      message: 'Bạn không có quyền ghim sản phẩm cho phiên Live này.',
+    });
+    expect(roomEmit).not.toHaveBeenCalled();
+  });
+
+  it('xóa sản phẩm đang ghim khi notifyStreamEnded được gọi', async () => {
+    const roomEmit = jest.fn();
+    const serverEmit = jest.fn();
+    gateway.server = {
+      to: jest.fn(() => ({ emit: roomEmit })),
+      emit: serverEmit,
+    } as unknown as Server;
+
+    findUniqueLivestream.mockResolvedValue({
+      id: 'stream-1',
+      sellerId: 'seller-1',
+      status: 'LIVE',
+    });
+    findFirstProduct.mockResolvedValue({
+      id: 'prod-1',
+      sku: 'SP01',
+      name: 'Áo thun Spotlight',
+      price: 199000,
+      stock: 15,
+      imageUrl: null,
+    });
+
+    const sellerClient = {
+      id: 'sock-seller',
+      data: { user: { userId: 'seller-1', role: Role.SELLER } },
+      emit: jest.fn(),
+    } as unknown as Socket;
+
+    await gateway.handlePinProduct(sellerClient, {
+      livestreamId: 'stream-1',
+      productId: 'prod-1',
+    });
+
+    gateway.notifyStreamEnded('stream-1');
+    expect(serverEmit).toHaveBeenCalledWith('stream_ended', {
+      livestreamId: 'stream-1',
+    });
+
+    const laterBuyer = {
+      id: 'sock-buyer-after-end',
+      data: { user: { userId: 'buyer-2', role: Role.BUYER } },
+      join: jest.fn().mockResolvedValue(undefined),
+      emit: jest.fn(),
+    } as unknown as Socket;
+
+    await gateway.handleJoinRoom(laterBuyer, { livestreamId: 'stream-1' });
+    expect(laterBuyer.emit).toHaveBeenCalledWith('room_joined', {
+      livestreamId: 'stream-1',
+      status: 'SUCCESS',
+      viewerCount: 1,
+      pinnedProduct: null,
     });
   });
 });
