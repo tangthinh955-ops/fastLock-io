@@ -1,5 +1,36 @@
 # TIẾN ĐỘ DỰ ÁN: LIVEORDER CHỐT ĐƠN ENGINE
 
+## Cập nhật 07/12/2026 — Hoàn thiện CRUD Quản lý Tài khoản System Admin (`feat/admin-user-management`)
+
+- ✅ **Hoàn thành** đầy đủ tính năng **Quản lý người dùng (System Admin CRUD)** gồm xem danh sách phân trang, tìm kiếm + lọc theo vai trò, thống kê KPI theo role toàn hệ thống, thêm mới, chỉnh sửa, đặt lại mật khẩu tùy chọn và xóa an toàn trên nhánh `feat/admin-user-management` (từ `origin/main` `858fee8`), **không sửa Prisma schema và không cài thêm thư viện**:
+  - **Backend (`apps/backend/src/modules/user/`):**
+    - [get-users-query.dto.ts](apps/backend/src/modules/user/dto/get-users-query.dto.ts), [create-user.dto.ts](apps/backend/src/modules/user/dto/create-user.dto.ts) & [update-user.dto.ts](apps/backend/src/modules/user/dto/update-user.dto.ts): chuẩn hóa query (`page`, `limit` `1..100`, `search` trim, `role` trim/uppercase bỏ qua chuỗi rỗng), đồng bộ `.trim()` mật khẩu khớp với `LoginDto`/`RegisterDto`, bỏ qua `password` rỗng/khoảng trắng khi cập nhật và từ chối mật khẩu không rỗng `< 6` ký tự (`400`).
+    - [user.service.ts](apps/backend/src/modules/user/user.service.ts): giữ nguyên `findByEmail()` cho `AuthService`; nâng cấp `findAll()` (tương thích ngược `{ data, meta }`, bổ sung `_count: { products, livestreams, orders }` và `roleCounts: { total, ADMIN, SELLER, BUYER }` toàn hệ thống qua `groupBy`); bổ sung `createByAdmin()`, `updateByAdmin()` và `removeByAdmin()` với `bcrypt.hash(..., 10)` và **3 lớp bảo vệ an toàn**:
+      1. **Chặn tự khóa (Self-lockout):** Admin không thể tự xóa hoặc tự hạ `role` của chính mình (`400`).
+      2. **Chặn mất Admin cuối cùng (Last-Admin):** không thể xóa hoặc hạ quyền quản trị viên duy nhất còn lại trong PostgreSQL (`400`).
+      3. **Toàn vẹn tham chiếu (FK guard):** chặn xóa cứng tài khoản còn `products`, `livestreams` hoặc `orders` (`409` nêu rõ số lượng từng loại + fallback `P2003`); tài khoản trống được dọn dữ liệu phụ trợ (`directMessage` → `conversation` → `kbEntry` → `user`) nguyên tử trong `prisma.$transaction`.
+    - [user.controller.ts](apps/backend/src/modules/user/user.controller.ts): bảo vệ cấp class `@UseGuards(JwtAuthGuard, RolesGuard)` + `@Roles(Role.ADMIN)`, bổ sung `POST /users`, `PATCH /users/:id`, `DELETE /users/:id` dùng `@CurrentUser('userId')` và cập nhật `GET /users` qua `GetUsersQueryDto`.
+    - [user.service.spec.ts](apps/backend/src/modules/user/user.service.spec.ts): bổ sung **25 unit tests** bao phủ `findByEmail`, `findAll`, `createByAdmin`, `updateByAdmin`, `removeByAdmin`, 3 lớp guard, mã lỗi Prisma `P2002`/`P2003`/`P2025` và validate/transform DTO.
+  - **Frontend (`apps/frontend/src/`):**
+    - [useAdminUsers.ts](apps/frontend/src/hooks/useAdminUsers.ts): custom hook quản lý phân trang, tìm kiếm debounce `300ms` (xóa ngay khi clear), lọc vai trò, `requestIdRef` chống stale response, bộ phân tích lỗi NestJS `string | string[]`, `createUser`, `updateUser` và `deleteUser` (tự lùi trang nếu xóa dòng cuối khi `page > 0`).
+    - [AdminUserFormModal.tsx](apps/frontend/src/components/admin/AdminUserFormModal.tsx): modal Thêm/Sửa dùng keyed inner form (reset sạch, không `setState` trong `useEffect`), validate tiếng Việt khớp backend (`.trim()` mật khẩu), nút ẩn/hiện mật khẩu, khóa `Select` vai trò khi sửa chính mình hoặc Admin cuối cùng, khóa đóng modal khi đang gửi.
+    - [AdminDeleteUserDialog.tsx](apps/frontend/src/components/admin/AdminDeleteUserDialog.tsx): hộp thoại xác nhận xóa hiển thị thông tin tài khoản & số liệu `_count`, cảnh báo và vô hiệu hóa nút xác nhận khi dính self-delete, last-admin hoặc còn dữ liệu nghiệp vụ (nêu rõ số SP/Live/Đơn), kèm `Alert` lỗi server `400`/`404`/`409`.
+    - [AdminUserList.tsx](apps/frontend/src/components/admin/AdminUserList.tsx): chuyển toàn bộ icon sang direct path imports, dùng `surfaceTokens`, gắn nhãn `"Bạn"` cho Admin hiện tại, thêm cột **DỮ LIỆU** (`SP` / `Live` / `Đơn` hoặc `"Chưa có"`) và cột **THAO TÁC** (Sửa / Xóa kèm `Tooltip`), hỗ trợ Mobile Cards chạm `>= 44px` và phân biệt trạng thái rỗng khi có/không có bộ lọc.
+    - [AdminDashboard.tsx](apps/frontend/src/pages/admin/AdminDashboard.tsx): gắn `useAuth()` + `useAdminUsers()`, 4 thẻ KPI tổng quan theo vai trò có thể bấm lọc nhanh (`Tổng tài khoản`, `Admin`, `Seller`, `Buyer`), thanh công cụ tìm kiếm/lọc role/làm mới/thêm tài khoản và `Snackbar` thông báo kết quả CRUD.
+  - **Tối ưu Responsive Mobile & Tablet (8 điểm đã sửa):**
+    - `AdminUserFormModal` & `AdminDeleteUserDialog`: bọc `<Box component="form">` dạng flex-column giữ `DialogTitle`/`DialogActions` cố định và cuộn nội bộ `DialogContent` theo `100dvh`; `whiteSpace: 'normal'` + `maxWidth: calc(100vw - 32px)` cho `<MenuItem>` mô tả vai trò; `disableSpacing` + xếp `column-reverse` full-width cho nút dialog trên `xs`; bỏ `autoFocus` tránh tự bật bàn phím ảo che modal trên mobile; `flexWrap: 'wrap'` + `useFlexGap` cho thẻ thông tin user.
+    - `AdminUserList`: chia đều 50/50 hai nút `Sửa`/`Xóa` trên Mobile Card (`flex: 1, minWidth: 0`); `flexWrap: 'wrap'` cho header card (`flex: '1 1 165px'`) trên màn hình `320px–360px`; `useFlexGap` cho mọi nhóm chip; ẩn `.MuiTablePagination-spacer` và thu gọn margin `select`/`actions` trên `xs` để bỏ hàng trống thừa; thêm `whiteSpace: 'nowrap'` cho header & ngày bảng desktop `md+`.
+    - `AdminDashboard`: đồng bộ chiều cao 4 thẻ KPI (`height: '100%'`); giữ toolbar 2 hàng ở `xs–sm` (đồng bộ `minHeight: 44px`, tránh ép ô tìm kiếm còn `~103px` ở `600px`) và 1 hàng ở `md+`; thêm `minWidth: 0` cho header text và `width: '100%'` cho `Snackbar > Alert`.
+- ✅ **Kiểm chứng tổng thể (`feat/admin-user-management`):**
+  - `npm test -w apps/backend -- --runInBand`: **18/18 suites PASS, 227/227 tests PASS** (`21.759s`, gồm 25 test mới trong `user.service.spec.ts`, `exit 0`).
+  - `npm run build:backend` (`nest build`): **PASS** (`exit 0`).
+  - `oxlint --deny-warnings` trên 5 file frontend thay đổi: **0 warnings, 0 errors** (`87ms`, `exit 0`).
+  - `npm run lint -w apps/frontend` (`oxlint`): **0 errors**, 7 warnings cũ ở các file không liên quan trên 81 files (`47ms`, `exit 0`).
+  - `npm run build:frontend` (`tsc -b && vite build`, `7.91s`): **PASS** (`exit 0`).
+  - `git diff --check`: **PASS** (`exit 0`).
+
+---
+
 ## Cập nhật 01/12/2026 (tiếp) — Sân khấu Livestream Độc bản “Midnight Slate & Warm Coral Studio” + Ghim Sản phẩm Realtime (`feat/livestream-spotlight-studio`)
 
 - ✅ **Hoàn thành** thiết kế lại 2 màn hình **Buyer Livestream** và **Seller LiveStudio** theo bản sắc riêng **Midnight Slate & Warm Coral Studio** (tách nhánh riêng từ `feat/seller-revenue-analytics` để giữ nguyên bản cũ phòng hoàn tác) kèm tính năng **📌 Ghim sản phẩm đang giới thiệu (Spotlight Pin)** realtime qua Socket.io, không sửa Prisma schema và không cài thêm thư viện:
