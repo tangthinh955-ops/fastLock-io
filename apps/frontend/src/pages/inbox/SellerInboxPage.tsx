@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Button, useMediaQuery, useTheme } from '@mui/material';
+import { useSearchParams } from 'react-router-dom';
 import { ChatHeader } from '../../components/inbox/ChatHeader';
 import { ChatInputBar } from '../../components/inbox/ChatInputBar';
 import { CustomerSidebar } from '../../components/inbox/CustomerSidebar';
@@ -14,13 +15,55 @@ import { useSellerInbox } from '../../hooks/useSellerInbox';
 export const SellerInboxPage: React.FC = () => {
   const theme = useTheme();
   const isDesktop = useMediaQuery(theme.breakpoints.up('md'), { noSsr: true });
+  const [searchParams, setSearchParams] = useSearchParams();
+  const buyerIdParam = searchParams.get('buyerId')?.trim() || null;
   const { user } = useAuth();
-  const [mobilePane, setMobilePane] = useState<'list' | 'chat'>('list');
+  const [mobilePane, setMobilePane] = useState<'list' | 'chat'>(() =>
+    buyerIdParam ? 'chat' : 'list',
+  );
   const inbox = useSellerInbox({
     autoSelectFirst: isDesktop,
     isChatVisible: isDesktop || mobilePane === 'chat',
+    initialBuyerId: buyerIdParam,
   });
-  const { conversation } = inbox;
+  const {
+    customers,
+    loadingCustomers,
+    setSelectedCustomerId,
+    conversation,
+  } = inbox;
+
+  useEffect(() => {
+    if (!buyerIdParam || loadingCustomers) return;
+
+    const matched = customers.some((customer) => customer.id === buyerIdParam);
+    if (matched) {
+      setSelectedCustomerId(buyerIdParam);
+      setMobilePane('chat');
+      requestAnimationFrame(() => {
+        conversation.chatEndRef.current?.scrollIntoView({ behavior: 'auto' });
+      });
+    } else if (!isDesktop) {
+      setMobilePane('list');
+    }
+
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('buyerId');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [
+    buyerIdParam,
+    customers,
+    loadingCustomers,
+    isDesktop,
+    setSelectedCustomerId,
+    setSearchParams,
+    conversation.chatEndRef,
+  ]);
   const { status, loading: loadingMode } = inbox.conversationMode;
   const { isAiMode, modeLabel } = getConversationModeDisplay(status, loadingMode);
 

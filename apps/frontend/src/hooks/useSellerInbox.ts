@@ -18,11 +18,13 @@ import {
 interface UseSellerInboxOptions {
   autoSelectFirst?: boolean;
   isChatVisible?: boolean;
+  initialBuyerId?: string | null;
 }
 
 export const useSellerInbox = ({
   autoSelectFirst = true,
   isChatVisible = true,
+  initialBuyerId = null,
 }: UseSellerInboxOptions = {}) => {
   const { user } = useAuth();
   const [customers, setCustomers] = useState<InboxContact[]>([]);
@@ -42,6 +44,8 @@ export const useSellerInbox = ({
   const modeChangeRequestIdRef = useRef(0);
   const autoSelectFirstRef = useRef(autoSelectFirst);
   autoSelectFirstRef.current = autoSelectFirst;
+  const initialBuyerIdRef = useRef(initialBuyerId);
+  initialBuyerIdRef.current = initialBuyerId;
   const isChatVisibleRef = useRef(isChatVisible);
   isChatVisibleRef.current = isChatVisible;
   const selectedCustomerIdRef = useRef<string | null>(selectedCustomerId);
@@ -79,10 +83,20 @@ export const useSellerInbox = ({
           activityRef.current,
         ),
       );
-      setSelectedCustomerId(
-        (current) =>
-          current ?? (autoSelectFirstRef.current ? (ordered[0]?.id ?? null) : null),
-      );
+      setSelectedCustomerId((current) => {
+        const requestedBuyerId = initialBuyerIdRef.current;
+        if (
+          requestedBuyerId &&
+          ordered.some((customer) => customer.id === requestedBuyerId)
+        ) {
+          initialBuyerIdRef.current = null;
+          return requestedBuyerId;
+        }
+        return (
+          current ??
+          (autoSelectFirstRef.current ? (ordered[0]?.id ?? null) : null)
+        );
+      });
     } catch (requestError) {
       console.error('Lỗi khi tải danh sách khách hàng:', requestError);
       if (request === contactsRequestRef.current) {

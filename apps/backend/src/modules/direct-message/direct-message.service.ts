@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { ChatMode, MessageSource, Role } from '@prisma/client';
 import { PrismaService } from '../../core/prisma/prisma.service';
@@ -12,6 +13,7 @@ import {
   type ConversationMessage,
 } from '../ai/ai.service';
 import { DirectMessageEvents } from './direct-message.events';
+import { TelegramNotifierService } from './telegram-notifier.service';
 
 const HUMAN_HANDOFF_PATTERNS = [
   /(gap|noi chuyen|chat|ket noi|chuyen|tu van|ho tro)\s+(truc tiep\s+)?(voi\s+|sang\s+|den\s+)?(chu shop|nhan vien|nguoi that|tu van vien|cskh|seller)/i,
@@ -39,6 +41,7 @@ export class DirectMessageService {
     private readonly prisma: PrismaService,
     private readonly aiService: AiService,
     private readonly events: DirectMessageEvents,
+    @Optional() private readonly telegramNotifier?: TelegramNotifierService,
   ) {}
 
   private async requireSellerConversation(sellerId: string, buyerId: string) {
@@ -394,7 +397,7 @@ export class DirectMessageService {
   async sendChatMessage(buyerId: string, sellerId: string, message: string) {
     const seller = await this.prisma.user.findFirst({
       where: { id: sellerId, role: Role.SELLER },
-      select: { id: true },
+      select: { id: true, name: true },
     });
 
     if (!seller) {
@@ -479,6 +482,14 @@ export class DirectMessageService {
         },
       });
       this.events.publishMessage(handoffMessage);
+      void this.telegramNotifier?.notifyHumanHandoff({
+        sellerId,
+        sellerName: seller.name,
+        buyerId,
+        buyerName: buyerMessage.sender?.name,
+        message,
+        createdAt: buyerMessage.createdAt,
+      });
       return { buyerMessage, aiMessage: handoffMessage };
     }
 
