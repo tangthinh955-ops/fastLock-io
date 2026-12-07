@@ -1,5 +1,25 @@
 # TIẾN ĐỘ DỰ ÁN: LIVEORDER CHỐT ĐƠN ENGINE
 
+## Cập nhật 07/12/2026 (tiếp) — Thông báo Telegram khi Buyer chuyển sang người thật (`feat/telegram-handoff-alert`)
+
+- ✅ **Hoàn thành** tính năng gửi thông báo **Telegram Bot** tức thì (non-blocking) cho Seller khi Buyer nhắn yêu cầu chuyển hội thoại Inbox từ `AI → HUMAN`, kèm deep-link mở thẳng đúng khách hàng trên nhánh `feat/telegram-handoff-alert` (từ `origin/main` `cfae248`), **không sửa Prisma schema và không cài thêm thư viện**:
+  - **Backend (`apps/backend/`):**
+    - [telegram-notifier.service.ts](apps/backend/src/modules/direct-message/telegram-notifier.service.ts): gửi HTTP `POST` tới Telegram Bot API qua `fetch` native (`AbortSignal.timeout(5000)`), bỏ qua an toàn khi thiếu `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID`, format HTML có `escapeHtml()`, cắt gọn tin nhắn tối đa `400` ký tự, giờ Việt Nam (`Asia/Ho_Chi_Minh`), tự động gắn nút `inline_keyboard` (*"💬 Mở khung chat trả lời"*) cho origin `https://` công khai (và fallback link text thường cho `http://localhost`), fallback đọc origin `https://` đầu tiên từ `CORS_ORIGINS` nếu thiếu `FRONTEND_URL`, ẩn toàn bộ bot token (`[REDACTED]`) trong log cảnh báo.
+    - [telegram-notifier.service.spec.ts](apps/backend/src/modules/direct-message/telegram-notifier.service.spec.ts): bổ sung **5 unit tests** kiểm chứng skip khi thiếu env, escape HTML + cắt 400 ký tự + inline button HTTPS, fallback link text localhost, fallback `CORS_ORIGINS`, xử lý HTTP lỗi/timeout và không lộ token trong log.
+    - [direct-message.module.ts](apps/backend/src/modules/direct-message/direct-message.module.ts), [direct-message.service.ts](apps/backend/src/modules/direct-message/direct-message.service.ts) & [direct-message.service.spec.ts](apps/backend/src/modules/direct-message/direct-message.service.spec.ts): đăng ký provider, bổ sung `name: true` vào query `seller` sẵn có (0 SQL thừa), gọi `void this.telegramNotifier?.notifyHumanHandoff(...)` (fire-and-forget) đúng lúc chuyển `AI → HUMAN` do Buyer yêu cầu, cùng unit test xác nhận không gửi khi chat AI thường hoặc hội thoại đã ở `HUMAN`.
+    - [.env.example](apps/backend/.env.example): thêm khung biến `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `FRONTEND_URL` (và điền sẵn khung trống tương ứng ở `apps/backend/.env` local, giữ nguyên gitignore).
+  - **Frontend (`apps/frontend/`):**
+    - [useSellerInbox.ts](apps/frontend/src/hooks/useSellerInbox.ts) & [SellerInboxPage.tsx](apps/frontend/src/pages/inbox/SellerInboxPage.tsx): hỗ trợ deep-link `/seller/inbox?buyerId=<id>`, tự ưu tiên chọn đúng khách hàng khi danh sách tải xong, tự bật pane chat trên mobile (`mobilePane = 'chat'`, fallback `'list'` nếu không khớp), và xóa `buyerId` khỏi URL sau khi áp dụng để không kéo ngược khi đổi khách.
+- ✅ **Kiểm chứng tổng thể (`feat/telegram-handoff-alert`):**
+  - `npm test -w apps/backend -- --runInBand`: **19/19 suites PASS, 233/233 tests PASS** (`29.034s`, +1 suite / +6 tests mới, `exit 0`).
+  - `npm run build:backend` (`nest build`): **PASS** (`exit 0`).
+  - `oxlint --deny-warnings` trên 2 file frontend sửa (`useSellerInbox.ts`, `SellerInboxPage.tsx`): **0 warnings, 0 errors** (`91ms`, `exit 0`).
+  - `npm run lint -w apps/frontend` (`oxlint`): **0 errors**, 7 warnings cũ ở file không liên quan trên 81 files (`43ms`, `exit 0`).
+  - `npm run build:frontend` (`tsc -b && vite build`, `8.16s`): **PASS** (`exit 0`).
+  - `git diff --check`: **PASS** (`exit 0`).
+
+---
+
 ## Cập nhật 07/12/2026 — Hoàn thiện CRUD Quản lý Tài khoản System Admin (`feat/admin-user-management`)
 
 - ✅ **Hoàn thành** đầy đủ tính năng **Quản lý người dùng (System Admin CRUD)** gồm xem danh sách phân trang, tìm kiếm + lọc theo vai trò, thống kê KPI theo role toàn hệ thống, thêm mới, chỉnh sửa, đặt lại mật khẩu tùy chọn và xóa an toàn trên nhánh `feat/admin-user-management` (từ `origin/main` `858fee8`), **không sửa Prisma schema và không cài thêm thư viện**:

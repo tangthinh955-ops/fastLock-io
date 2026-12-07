@@ -14,6 +14,7 @@ import {
 import { DirectMessageController } from './direct-message.controller';
 import { UpdateConversationModeDto } from './dto/update-conversation-mode.dto';
 import { DirectMessageEvents } from './direct-message.events';
+import { TelegramNotifierService } from './telegram-notifier.service';
 
 describe('DirectMessageService AI history', () => {
   const prisma = {
@@ -37,11 +38,15 @@ describe('DirectMessageService AI history', () => {
     publishMessage: jest.fn(),
     publishConversationMode: jest.fn(),
   };
+  const telegramNotifier = {
+    notifyHumanHandoff: jest.fn().mockResolvedValue(true),
+  };
   let service: DirectMessageService;
 
   beforeEach(() => {
     jest.resetAllMocks();
-    prisma.user.findFirst.mockResolvedValue({ id: 'shop-a' });
+    telegramNotifier.notifyHumanHandoff.mockResolvedValue(true);
+    prisma.user.findFirst.mockResolvedValue({ id: 'shop-a', name: 'Shop A' });
     prisma.directMessage.findMany.mockResolvedValue([]);
     prisma.directMessage.findFirst.mockResolvedValue({
       id: 'existing-message',
@@ -68,6 +73,7 @@ describe('DirectMessageService AI history', () => {
       prisma as unknown as PrismaService,
       ai as unknown as AiService,
       events as unknown as DirectMessageEvents,
+      telegramNotifier as unknown as TelegramNotifierService,
     );
   });
 
@@ -679,5 +685,27 @@ describe('DirectMessageService AI history', () => {
     });
     expect(result.aiMessage?.source).toBe(MessageSource.SYSTEM);
     expect(result.aiMessage?.content).toContain('chủ Shop');
+    expect(telegramNotifier.notifyHumanHandoff).toHaveBeenCalledTimes(1);
+    expect(telegramNotifier.notifyHumanHandoff).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sellerId: 'shop-a',
+        sellerName: 'Shop A',
+        buyerId: 'buyer-a',
+        message: 'Mình muốn gặp trực tiếp chủ Shop để được hỗ trợ',
+      }),
+    );
+  });
+
+  it('does not trigger Telegram handoff alert for normal AI chat or when already in HUMAN mode', async () => {
+    await service.sendChatMessage('buyer-a', 'shop-a', 'Áo này còn size M không?');
+    expect(telegramNotifier.notifyHumanHandoff).not.toHaveBeenCalled();
+
+    prisma.conversation.upsert.mockResolvedValue({
+      id: 'conversation-a',
+      mode: ChatMode.HUMAN,
+      version: 2,
+    });
+    await service.sendChatMessage('buyer-a', 'shop-a', 'Cho mình gặp chủ shop');
+    expect(telegramNotifier.notifyHumanHandoff).not.toHaveBeenCalled();
   });
 });
